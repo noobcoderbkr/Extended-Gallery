@@ -1,5 +1,7 @@
 # Extended Gallery
 
+**한국어** | [English](README.en.md)
+
 Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그램입니다. 사진 폴더를 최대 5개까지 선택해서 여러 폴더의 이미지를 한 번에 볼 수 있습니다.
 
 ## 개발 목적
@@ -50,6 +52,7 @@ Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그
 ├── gallery_runtime.py
 ├── GITHUB_UPLOAD_COMMANDS.md
 ├── README.md
+├── README.en.md
 ├── requirements-build.txt
 └── requirements.txt
 ```
