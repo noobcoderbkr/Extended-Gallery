@@ -41,6 +41,34 @@ class FolderTests(unittest.TestCase):
                 self.assertEqual(gallery.main(), 1)
             self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["status"], "error")
 
+    def test_diagnostics_accept_noncanonical_temp_paths(self):
+        runner = (
+            "import sys, tempfile; "
+            "tempfile.tempdir = sys.argv[1]; "
+            "import gallery_app as app; "
+            "sys.argv = ['gallery_app.py', sys.argv[2]]; "
+            "raise SystemExit(app.main())"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            child = Path(tmp) / "alias"
+            child.mkdir()
+            alias = child / ".."
+            for options in ([], ["-OO"]):
+                for check in ("--self-test", "--smoke-test-gui"):
+                    with self.subTest(options=options, check=check):
+                        result = subprocess.run(
+                            [sys.executable, "-B", *options, "-c", runner, str(alias), check],
+                            cwd=Path(gallery.__file__).parent,
+                            capture_output=True, text=True, timeout=30,
+                        )
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_self_test_rejects_incorrect_folder_limits(self):
+        for limit in (4, 6):
+            with self.subTest(limit=limit), patch.object(gallery, "MAX_FOLDERS", limit):
+                with self.assertRaisesRegex(AssertionError, "Limit to five unique folders"):
+                    gallery.self_test()
+
 
 class UIWaitTests(unittest.TestCase):
     def test_wait_returns_when_ui_is_already_ready(self):
@@ -72,7 +100,7 @@ class GalleryTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.base = Path(self.temporary.name)
+        self.base = Path(self.temporary.name).resolve()
         gallery.configure_tk_library_paths()
         self.root = gallery.tk.Tk()
         self.root.withdraw()

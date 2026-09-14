@@ -58,7 +58,7 @@ class LanguageUITests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.base = Path(self.temporary.name)
+        self.base = Path(self.temporary.name).resolve()
         self.settings_path = self.base / "settings.json"
         self.callback_errors = []
         self.create_app()

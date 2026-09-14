@@ -46,7 +46,8 @@ def run_self_test(app: ModuleType) -> None:
             "Folders must be deduplicated without changing their order",
         )
         folders = [folder / str(index) for index in range(6)]
-        require(app.normalize_folders([folders[0], *folders]) == folders[:5], "Limit to five unique folders")
+        expected = [path.resolve() for path in folders[:5]]
+        require(app.normalize_folders([folders[0], *folders]) == expected, "Limit to five unique folders")
     print("self-test OK")
 
 
@@ -102,7 +103,7 @@ def run_gui_smoke_test(module: ModuleType) -> None:
         try:
             pump_events(root)
             app.load_folders([folders[0], *folders])
-            require(app.folders == folders, "Load all five unique folders")
+            require(app.folders == [folder.resolve() for folder in folders], "Load all five unique folders")
             require(len(app.files) == 5, "Load all five images")
             for menu_index, language in enumerate(("ko", "en")):
                 app.language_menu.invoke(menu_index)
