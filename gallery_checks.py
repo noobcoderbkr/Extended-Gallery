@@ -81,11 +81,26 @@ def wait_for_toolbar(app, width: int, height: int) -> None:
             )
         )
 
-    wait_for_ui(app.root, ready, f"toolbar layout at {width}x{height}")
+    try:
+        wait_for_ui(app.root, ready, f"toolbar layout at {width}x{height}")
+    except AssertionError as exc:
+        widgets = [
+            f"{widget}: mapped={widget.winfo_ismapped()}, "
+            f"size={widget.winfo_width()}x{widget.winfo_height()}, "
+            f"requested={widget.winfo_reqwidth()}x{widget.winfo_reqheight()}"
+            for widget in app.toolbar_widgets
+        ]
+        raise AssertionError(
+            f"{exc}; actual window={app.root.winfo_geometry()}, "
+            f"maximum={app.root.maxsize()}, "
+            f"status mapped={app.status_bar.winfo_ismapped()}; "
+            + "; ".join(widgets)
+        ) from exc
 
 
 def run_gui_smoke_test(module: ModuleType) -> None:
     module.configure_tk_library_paths()
+    window_sizes = ((720, 480), (1100, 760), (1366, 768))
     with tempfile.TemporaryDirectory() as tmp:
         folders = []
         for index in range(5):
@@ -101,6 +116,12 @@ def run_gui_smoke_test(module: ModuleType) -> None:
         callback_errors = []
         root.report_callback_exception = lambda *error: callback_errors.append(error)
         try:
+            # Tk's default maximum depends on the desktop, which can be small on CI.
+            max_width, max_height = root.maxsize()
+            root.maxsize(
+                max(max_width, root.winfo_screenwidth(), max(width for width, _ in window_sizes)),
+                max(max_height, root.winfo_screenheight(), max(height for _, height in window_sizes)),
+            )
             pump_events(root)
             app.load_folders([folders[0], *folders])
             require(app.folders == [folder.resolve() for folder in folders], "Load all five unique folders")
@@ -109,7 +130,7 @@ def run_gui_smoke_test(module: ModuleType) -> None:
                 app.language_menu.invoke(menu_index)
                 require(app.language_var.get() == language, "Language menu must switch the interface")
                 require(load_language(settings_path) == language, "Language preference must be saved")
-                for width, height in [(720, 480), (1100, 760), (1366, 768)]:
+                for width, height in window_sizes:
                     root.geometry(f"{width}x{height}")
                     wait_for_toolbar(app, width, height)
                     for widget in app.toolbar_widgets:

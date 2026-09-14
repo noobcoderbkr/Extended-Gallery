@@ -95,6 +95,42 @@ class UIWaitTests(unittest.TestCase):
                 wait_for_ui(unittest.mock.Mock(), lambda: False, "missing toolbar")
         pump.assert_called_once()
 
+    def test_toolbar_timeout_reports_actual_window_constraints(self):
+        app = unittest.mock.Mock()
+        app.root.winfo_width.return_value = 1024
+        app.root.winfo_geometry.return_value = "1024x700+0+0"
+        app.root.maxsize.return_value = (1024, 700)
+        app.status_bar.winfo_ismapped.return_value = True
+        app.toolbar_widgets = ()
+        with patch("gallery_checks.time.monotonic", side_effect=[0.0, 5.0]):
+            with self.assertRaisesRegex(AssertionError, "Timed out waiting for toolbar layout") as error:
+                wait_for_toolbar(app, 1100, 760)
+        self.assertIn("actual window=1024x700+0+0", str(error.exception))
+        self.assertIn("maximum=(1024, 700)", str(error.exception))
+
+    def test_smoke_test_preserves_viewport_coverage_on_small_desktops(self):
+        create_root = gallery.tk.Tk
+        expected = [(720, 480), (1100, 760), (1366, 768)] * 2
+        for maximum in ((1024, 700), (800, 600)):
+            with self.subTest(maximum=maximum):
+                checked_sizes = []
+
+                def small_desktop_root():
+                    root = create_root()
+                    root.maxsize(*maximum)
+                    return root
+
+                def check_layout(app, width, height):
+                    wait_for_toolbar(app, width, height)
+                    checked_sizes.append((app.root.winfo_width(), app.root.winfo_height()))
+
+                with (
+                    patch.object(gallery.tk, "Tk", new=small_desktop_root),
+                    patch("gallery_checks.wait_for_toolbar", side_effect=check_layout),
+                ):
+                    gallery.smoke_test_gui()
+                self.assertEqual(checked_sizes, expected)
+
 
 class GalleryTests(unittest.TestCase):
     def setUp(self):
