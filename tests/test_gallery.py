@@ -12,7 +12,7 @@ from unittest.mock import patch
 from PIL import Image
 
 import gallery_app as gallery
-from gallery_checks import pump_events
+from gallery_checks import wait_for_toolbar, wait_for_ui
 from scripts import build_exe
 
 
@@ -40,6 +40,32 @@ class FolderTests(unittest.TestCase):
             with patch.object(sys, "argv", ["gallery_app.py", "--self-test", "--test-report", str(report)]), patch.object(gallery, "parse_interval_seconds", return_value=-999), patch.object(sys, "stderr"):
                 self.assertEqual(gallery.main(), 1)
             self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["status"], "error")
+
+
+class UIWaitTests(unittest.TestCase):
+    def test_wait_returns_when_ui_is_already_ready(self):
+        root = unittest.mock.Mock()
+        with patch("gallery_checks.pump_events") as pump:
+            wait_for_ui(root, lambda: True, "ready UI")
+        root.update_idletasks.assert_called_once()
+        pump.assert_not_called()
+
+    def test_wait_processes_events_until_ui_is_ready(self):
+        root = unittest.mock.Mock()
+        ready = unittest.mock.Mock(side_effect=[False, False, True])
+        with patch("gallery_checks.pump_events") as pump:
+            wait_for_ui(root, ready, "delayed UI")
+        self.assertEqual(pump.call_count, 2)
+        self.assertEqual(root.update_idletasks.call_count, 3)
+
+    def test_wait_times_out_instead_of_hiding_broken_ui(self):
+        with (
+            patch("gallery_checks.time.monotonic", side_effect=[0.0, 0.0, 5.0]),
+            patch("gallery_checks.pump_events") as pump,
+        ):
+            with self.assertRaisesRegex(AssertionError, "Timed out waiting for missing toolbar"):
+                wait_for_ui(unittest.mock.Mock(), lambda: False, "missing toolbar")
+        pump.assert_called_once()
 
 
 class GalleryTests(unittest.TestCase):
@@ -199,7 +225,7 @@ class GalleryTests(unittest.TestCase):
         for playing in (False, True):
             self.app.playing = playing
             self.app._update_buttons()
-            pump_events(self.root)
+            wait_for_toolbar(self.app, 720, 480)
             self.assertTrue(self.app.status_bar.winfo_ismapped())
             rectangles = []
             for widget in self.app.toolbar_widgets:
@@ -212,6 +238,27 @@ class GalleryTests(unittest.TestCase):
                 for left, top, old_right, old_bottom in rectangles:
                     self.assertTrue(right <= left or x >= old_right or bottom <= top or y >= old_bottom)
                 rectangles.append((x, y, right, bottom))
+
+    def test_hiding_controls_cancels_pending_callback(self):
+        self.app.fullscreen = True
+        self.app._schedule_hide_controls()
+        timer = self.app.hide_id
+        self.app.hide_controls()
+        self.assertFalse(self.app.controls_visible)
+        self.assertIsNone(self.app.hide_id)
+        self.assertNotIn(timer, self.root.tk.call("after", "info"))
+
+    def test_hiding_controls_while_editing_replaces_pending_callback(self):
+        self.app.fullscreen = True
+        self.app._schedule_hide_controls()
+        timer = self.app.hide_id
+        with patch.object(self.root, "focus_get", return_value=self.app.interval_box):
+            self.app.hide_controls()
+        self.assertTrue(self.app.controls_visible)
+        self.assertNotEqual(self.app.hide_id, timer)
+        pending = self.root.tk.call("after", "info")
+        self.assertNotIn(timer, pending)
+        self.assertIn(self.app.hide_id, pending)
 
     def test_random_cycles_and_timer_replacement(self):
         self.app.load_folders([self.folder(str(index)) for index in range(5)])

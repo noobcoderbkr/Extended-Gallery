@@ -10,7 +10,7 @@ from unittest.mock import patch
 from PIL import Image
 
 import gallery_app as gallery
-from gallery_checks import pump_events
+from gallery_checks import wait_for_toolbar
 from gallery_i18n import LANGUAGES, STRINGS, load_language, save_language
 
 
@@ -172,7 +172,7 @@ class LanguageUITests(unittest.TestCase):
             for playing in (False, True):
                 self.app.playing = playing
                 self.app.set_language(language)
-                pump_events(self.root)
+                wait_for_toolbar(self.app, 720, 480)
                 rectangles = []
                 for widget in self.app.toolbar_widgets:
                     self.assertTrue(widget.winfo_ismapped())

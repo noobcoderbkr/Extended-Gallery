@@ -570,7 +570,9 @@ class GalleryApp:
         self.controls_visible = True
 
     def hide_controls(self) -> None:
-        self.hide_id = None
+        if self.hide_id:
+            self.root.after_cancel(self.hide_id)
+            self.hide_id = None
         if not self.fullscreen:
             return
         if self.root.focus_get() == self.interval_box:
@@ -579,7 +581,6 @@ class GalleryApp:
         self.toolbar.pack_forget()
         self.status_bar.pack_forget()
         self.controls_visible = False
-        self.hide_id = None
 
     def on_mouse_motion(self) -> None:
         if not self.fullscreen:

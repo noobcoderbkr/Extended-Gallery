@@ -3,6 +3,8 @@ from __future__ import annotations
 import random
 import sys
 import tempfile
+import time
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
@@ -53,6 +55,34 @@ def pump_events(root) -> None:
     root.mainloop()
 
 
+def wait_for_ui(root, ready: Callable[[], bool], description: str, timeout: float = 5.0) -> None:
+    # Window-manager events can arrive after the first event-loop cycle on CI.
+    deadline = time.monotonic() + timeout
+    while True:
+        root.update_idletasks()
+        if ready():
+            return
+        require(time.monotonic() < deadline, f"Timed out waiting for {description}")
+        pump_events(root)
+
+
+def wait_for_toolbar(app, width: int, height: int) -> None:
+    def ready() -> bool:
+        return (
+            app.root.winfo_width() == width
+            and app.root.winfo_height() == height
+            and app.status_bar.winfo_ismapped()
+            and all(
+                widget.winfo_ismapped()
+                and widget.winfo_width() >= widget.winfo_reqwidth()
+                and widget.winfo_height() >= widget.winfo_reqheight()
+                for widget in app.toolbar_widgets
+            )
+        )
+
+    wait_for_ui(app.root, ready, f"toolbar layout at {width}x{height}")
+
+
 def run_gui_smoke_test(module: ModuleType) -> None:
     module.configure_tk_library_paths()
     with tempfile.TemporaryDirectory() as tmp:
@@ -80,12 +110,12 @@ def run_gui_smoke_test(module: ModuleType) -> None:
                 require(load_language(settings_path) == language, "Language preference must be saved")
                 for width, height in [(720, 480), (1100, 760), (1366, 768)]:
                     root.geometry(f"{width}x{height}")
-                    pump_events(root)
+                    wait_for_toolbar(app, width, height)
                     for widget in app.toolbar_widgets:
                         require(bool(widget.winfo_ismapped()), f"Hidden toolbar widget: {widget}")
                         require(widget.winfo_width() >= widget.winfo_reqwidth(), f"Clipped toolbar widget: {widget}")
                         require(widget.winfo_x() + widget.winfo_width() <= app.toolbar.winfo_width(), "Toolbar overflow")
-                    require(app.photo is not None and app.photo.width() > 1, "Image must be rendered")
+                    wait_for_ui(root, lambda: app.photo is not None and app.photo.width() > 1, "image rendering")
                     require(bool(app.status_bar.winfo_ismapped()), "Status bar must remain visible")
             app.interval_var.set("1")
             app.toggle_random()
