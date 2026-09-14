@@ -51,7 +51,7 @@ class GalleryTests(unittest.TestCase):
         self.root = gallery.tk.Tk()
         self.root.withdraw()
         self.root.attributes("-alpha", 0.0)
-        self.app = gallery.GalleryApp(self.root)
+        self.app = gallery.GalleryApp(self.root, settings_path=self.base / "settings.json")
         self.callback_errors = []
         self.root.report_callback_exception = lambda *error: self.callback_errors.append(error)
         self.addCleanup(self.app.close)

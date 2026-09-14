@@ -30,6 +30,7 @@ Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그
 - Windows용 단일 실행 파일 빌드 지원
 - 손상된 이미지 건너뛰기와 폴더 접근 오류 안내
 - 창 너비에 맞춰 줄바꿈되는 도구 모음
+- 상단 Language 메뉴에서 한국어/영어 전환 및 선택 언어 저장
 
 ## 폴더 구조
 
@@ -44,11 +45,13 @@ Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그
 │   ├── build_exe.py
 │   └── run_app.bat
 ├── tests/
-│   └── test_gallery.py
+│   ├── test_gallery.py
+│   └── test_language.py
 ├── .gitattributes
 ├── .gitignore
 ├── gallery_app.py
 ├── gallery_checks.py
+├── gallery_i18n.py
 ├── gallery_runtime.py
 ├── GITHUB_UPLOAD_COMMANDS.md
 ├── README.md
@@ -78,6 +81,12 @@ Python 실행 파일 경로를 직접 지정해야 하는 환경이면 `PYTHON_E
 set PYTHON_EXE=C:\Path\To\python.exe
 scripts\run_app.bat
 ```
+
+## 언어 전환
+
+창 상단의 `Language` 메뉴에서 `한국어` 또는 `English`를 선택하세요. 버튼, 상태 표시, 빈 화면 안내, 앱이 표시하는 대화상자의 제목과 메시지가 즉시 바뀝니다. 보고 있는 사진, 재생 순서, 재생 간격과 재생 상태는 유지됩니다.
+
+기본 언어는 한국어이며, 선택한 언어는 Windows의 `%APPDATA%\ExtendedGallery\settings.json`에 저장되어 다음 실행에도 적용됩니다. 폴더 선택창 등 운영체제가 제공하는 버튼과 오류 세부 내용은 Windows 표시 언어를 따를 수 있습니다.
 
 ## 사용 방법
 

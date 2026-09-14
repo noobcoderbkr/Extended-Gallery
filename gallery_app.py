@@ -11,6 +11,7 @@ from tkinter import filedialog, messagebox
 
 from PIL import Image, ImageOps, ImageTk
 
+from gallery_i18n import LANGUAGES, load_language, save_language, settings_file, translate
 from gallery_runtime import configure_tk_library_paths, format_tcl_path
 
 
@@ -97,12 +98,15 @@ def build_order(
 
 
 class GalleryApp:
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, settings_path: Path | None = None) -> None:
         self.root = root
         self.root.title(APP_TITLE)
         self.root.geometry("1100x760")
         self.root.minsize(720, 480)
         self.root.configure(bg="#0d0f14")
+        self.settings_path = settings_path if settings_path is not None else settings_file()
+        self.language_var = tk.StringVar(master=root, value=load_language(self.settings_path))
+        self._placeholder_key = "choose_folders"
 
         self.folders: list[Path] = []
         self.files: list[Path] = []
@@ -118,13 +122,54 @@ class GalleryApp:
         self.hide_id: str | None = None
         self.resize_id: str | None = None
 
-        self.random_var = tk.BooleanVar(value=False)
-        self.interval_var = tk.StringVar(value=format_interval(DEFAULT_INTERVAL))
-        self.status_var = tk.StringVar(value="폴더를 최대 5개까지 선택하세요. 단축키: O")
+        self.random_var = tk.BooleanVar(master=root, value=False)
+        self.interval_var = tk.StringVar(master=root, value=format_interval(DEFAULT_INTERVAL))
+        self.status_var = tk.StringVar(master=root)
 
+        self._build_menu()
         self._build_ui()
         self._bind_keys()
+        self._apply_language()
+
+    def _text(self, key: str, **values: object) -> str:
+        values.setdefault("max_folders", MAX_FOLDERS)
+        return translate(self.language_var.get(), key, **values)
+
+    def _build_menu(self) -> None:
+        self.menu_bar = tk.Menu(self.root)
+        self.language_menu = tk.Menu(self.menu_bar, tearoff=False)
+        for code, label in LANGUAGES.items():
+            self.language_menu.add_radiobutton(
+                label=label, value=code, variable=self.language_var,
+                command=lambda language=code: self.set_language(language),
+            )
+        self.menu_bar.add_cascade(label="Language", menu=self.language_menu, underline=0)
+        self.root.configure(menu=self.menu_bar)
+
+    def set_language(self, language: str) -> None:
+        if language not in LANGUAGES:
+            raise ValueError(f"Unsupported language: {language}")
+        self.language_var.set(language)
+        self._apply_language()
+        try:
+            save_language(self.settings_path, language)
+        except OSError as exc:
+            messagebox.showwarning(
+                self._text("settings_error_title"),
+                self._text("settings_error_message", details=str(exc)), parent=self.root,
+            )
+
+    def _apply_language(self) -> None:
+        for widget, key in (
+            (self.open_button, "open_folders"), (self.prev_button, "previous"),
+            (self.stop_button, "stop"), (self.next_button, "next"),
+            (self.interval_label, "seconds"), (self.quit_button, "close"),
+        ):
+            widget.configure(text=self._text(key))
+        if self.original_image is None:
+            self.image_label.configure(text=self._text(self._placeholder_key))
         self._update_buttons()
+        self._update_status()
 
     def _build_ui(self) -> None:
         button_style = {
@@ -143,28 +188,25 @@ class GalleryApp:
         self.toolbar = tk.Frame(self.root, bg="#111722", padx=8, pady=8)
         self.toolbar.pack(side=tk.TOP, fill=tk.X)
 
-        self.open_button = tk.Button(self.toolbar, text="폴더 열기 (최대 5, O)", command=self.open_folder, **button_style)
-        self.prev_button = tk.Button(self.toolbar, text="이전 (←)", command=self.previous_image, **button_style)
-        self.play_button = tk.Button(self.toolbar, text="시작 (Space)", command=self.toggle_slideshow, **button_style)
-        self.stop_button = tk.Button(self.toolbar, text="정지 (S)", command=self.stop_slideshow, **button_style)
-        self.next_button = tk.Button(self.toolbar, text="다음 (→)", command=self.next_image, **button_style)
+        self.open_button = tk.Button(self.toolbar, command=self.open_folder, **button_style)
+        self.prev_button = tk.Button(self.toolbar, command=self.previous_image, **button_style)
+        self.play_button = tk.Button(self.toolbar, command=self.toggle_slideshow, **button_style)
+        self.stop_button = tk.Button(self.toolbar, command=self.stop_slideshow, **button_style)
+        self.next_button = tk.Button(self.toolbar, command=self.next_image, **button_style)
         self.random_button = tk.Checkbutton(
             self.toolbar,
-            text="랜덤 OFF (R)",
             variable=self.random_var,
             command=self.on_random_changed,
             **toggle_style,
         )
         self.fullscreen_button = tk.Button(
             self.toolbar,
-            text="전체화면 (F/Esc)",
             command=self.toggle_fullscreen,
             **button_style,
         )
 
         self.interval_label = tk.Label(
             self.toolbar,
-            text="초:",
             bg="#111722",
             fg="#b7c1d2",
             font=("Malgun Gothic", 10),
@@ -189,7 +231,7 @@ class GalleryApp:
         self.interval_box.bind("<Return>", self._commit_interval)
         self.interval_box.bind("<FocusOut>", lambda _event: self._normalize_interval())
 
-        self.quit_button = tk.Button(self.toolbar, text="닫기 (Q)", command=self.close, **button_style)
+        self.quit_button = tk.Button(self.toolbar, command=self.close, **button_style)
         self.toolbar_widgets = (
             self.open_button, self.prev_button, self.play_button, self.stop_button,
             self.next_button, self.random_button, self.fullscreen_button,
@@ -202,7 +244,6 @@ class GalleryApp:
             self.root,
             bg="#080a0f",
             fg="#d9e2f1",
-            text="사진 폴더를 선택하세요\n최대 5개",
             font=("Malgun Gothic", 18),
             compound=tk.CENTER,
         )
@@ -290,7 +331,10 @@ class GalleryApp:
         initial_dir = str(self.folders[-1]) if self.folders else None
 
         while len(selected_folders) < MAX_FOLDERS:
-            dialog_options = {"title": f"사진 폴더 선택 ({len(selected_folders) + 1}/{MAX_FOLDERS})"}
+            dialog_options = {
+                "title": self._text("select_folder", number=len(selected_folders) + 1),
+                "parent": self.root,
+            }
             if initial_dir:
                 dialog_options["initialdir"] = initial_dir
 
@@ -300,7 +344,7 @@ class GalleryApp:
 
             folder = normalize_folder(Path(selected))
             if folder in selected_keys:
-                messagebox.showinfo("중복 폴더", "이미 선택한 폴더입니다.")
+                messagebox.showinfo(self._text("duplicate_title"), self._text("duplicate_message"), parent=self.root)
                 initial_dir = str(folder)
                 continue
 
@@ -311,8 +355,8 @@ class GalleryApp:
             if len(selected_folders) >= MAX_FOLDERS:
                 break
             if not messagebox.askyesno(
-                "폴더 추가",
-                f"다른 폴더도 추가할까요?\n({len(selected_folders)}/{MAX_FOLDERS}개 선택됨)",
+                self._text("add_folder_title"),
+                self._text("add_folder_message", count=len(selected_folders)), parent=self.root,
             ):
                 break
 
@@ -336,7 +380,10 @@ class GalleryApp:
                 readable_folders.append(folder)
                 files.extend(folder_files)
         if errors:
-            messagebox.showwarning("폴더 읽기 실패", "\n\n".join(errors), parent=self.root)
+            messagebox.showwarning(
+                self._text("folder_error_title"),
+                self._text("folder_error_message", details="\n\n".join(errors)), parent=self.root,
+            )
         if not readable_folders:
             return
         self.folders = readable_folders
@@ -349,8 +396,9 @@ class GalleryApp:
         else:
             self.original_image = None
             self.photo = None
-            self.image_label.configure(image="", text="선택한 폴더에는 지원되는 이미지가 없습니다.")
-            messagebox.showinfo("이미지 없음", "선택한 폴더에서 지원되는 이미지 파일을 찾지 못했습니다.")
+            self._placeholder_key = "no_images"
+            self.image_label.configure(image="", text=self._text(self._placeholder_key))
+            messagebox.showinfo(self._text("no_images_title"), self._text("no_images_message"), parent=self.root)
         self._update_status()
         self._update_buttons()
 
@@ -386,7 +434,8 @@ class GalleryApp:
         else:
             self.original_image = None
             self.photo = None
-            self.image_label.configure(image="", text="읽을 수 있는 이미지가 없습니다.")
+            self._placeholder_key = "unreadable_images"
+            self.image_label.configure(image="", text=self._text(self._placeholder_key))
             self.playing = False
             self._cancel_timer()
         self._update_status()
@@ -394,9 +443,9 @@ class GalleryApp:
         if errors:
             details = "\n".join(errors[:5])
             if len(errors) > 5:
-                details += f"\n외 {len(errors) - 5}개"
+                details += "\n" + self._text("more_errors", count=len(errors) - 5)
             messagebox.showwarning(
-                "이미지 건너뜀", f"읽을 수 없는 이미지 {len(errors)}개를 건너뛰었습니다.\n\n{details}",
+                self._text("skipped_title"), self._text("skipped_message", count=len(errors), details=details),
                 parent=self.root,
             )
 
@@ -577,9 +626,9 @@ class GalleryApp:
         self._normalize_interval()
 
     def _update_buttons(self) -> None:
-        self.play_button.configure(text="일시정지 (Space)" if self.playing else "시작 (Space)")
-        self.random_button.configure(text="랜덤 ON (R)" if self.random_var.get() else "랜덤 OFF (R)")
-        self.fullscreen_button.configure(text="GUI 화면 (Esc)" if self.fullscreen else "전체화면 (F/Esc)")
+        self.play_button.configure(text=self._text("pause" if self.playing else "start"))
+        self.random_button.configure(text=self._text("random_on" if self.random_var.get() else "random_off"))
+        self.fullscreen_button.configure(text=self._text("exit_fullscreen" if self.fullscreen else "fullscreen"))
         readable = len(self.files) > len(self.failed_files)
         self.prev_button.configure(state=tk.NORMAL if readable else tk.DISABLED)
         self.next_button.configure(state=tk.NORMAL if readable else tk.DISABLED)
@@ -589,27 +638,32 @@ class GalleryApp:
     def _update_status(self) -> None:
         if not self.files:
             folder_text = self._folder_status_text()
-            self.status_var.set(f"{folder_text} | 이미지 0개")
+            self.status_var.set(
+                self._text("status_empty", folders=folder_text) if self.folders else self._text("initial_status")
+            )
             return
         if len(self.failed_files) == len(self.files):
-            self.status_var.set(f"{self._folder_status_text()} | 읽을 수 있는 이미지 없음 | 건너뜀 {len(self.failed_files)}개")
+            self.status_var.set(self._text("status_unreadable", folders=self._folder_status_text(), count=len(self.failed_files)))
             return
         index = self.current_file_index()
         position_text = f"{self.position + 1}/{len(self.files)}"
-        mode = "랜덤" if self.random_var.get() else "순서"
-        play = "재생 중" if self.playing else "대기"
+        mode = self._text("mode_random" if self.random_var.get() else "mode_sequential")
+        play = self._text("playing" if self.playing else "idle")
         interval = format_interval(parse_interval_seconds(self.interval_var.get()))
         folder_text = self._folder_status_text()
-        self.status_var.set(f"{play} | {mode} | {folder_text} | {position_text} | {interval}초 | {self.files[index].name}")
+        self.status_var.set(self._text(
+            "status_main", playback=play, mode=mode, folders=folder_text,
+            position=position_text, interval=interval, filename=self.files[index].name,
+        ))
         if self.failed_files:
-            self.status_var.set(f"{self.status_var.get()} | 건너뜀 {len(self.failed_files)}개")
+            self.status_var.set(self._text("status_skipped", status=self.status_var.get(), count=len(self.failed_files)))
 
     def _folder_status_text(self) -> str:
         if not self.folders:
-            return "선택된 폴더 없음"
+            return self._text("no_folders")
         if len(self.folders) == 1:
             return str(self.folders[0])
-        return f"폴더 {len(self.folders)}개"
+        return self._text("folder_count", count=len(self.folders))
 
     def close(self) -> None:
         self._cancel_timer()

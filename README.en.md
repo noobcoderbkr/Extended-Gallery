@@ -4,7 +4,7 @@
 
 A lightweight photo gallery and slideshow application built with Python, Tkinter, and Pillow. Select up to five folders and view their photos together in a single session.
 
-The application interface is currently in Korean. This document provides English instructions, including keyboard shortcuts for the main controls.
+Switch between Korean and English using the `Language` menu at the top of the window. Your choice is saved for the next launch.
 
 ## Why This Project Exists
 
@@ -32,6 +32,7 @@ The application focuses on reading and displaying images. It does not create a p
 - Build a single-file Windows executable.
 - Skip unreadable images and report folder access errors.
 - Wrap toolbar controls to fit the window width.
+- Switch between Korean and English without restarting, and remember the selected language.
 
 ## Project Structure
 
@@ -46,11 +47,13 @@ The application focuses on reading and displaying images. It does not create a p
 |   |-- build_exe.py
 |   `-- run_app.bat
 |-- tests/
-|   `-- test_gallery.py
+|   |-- test_gallery.py
+|   `-- test_language.py
 |-- .gitattributes
 |-- .gitignore
 |-- gallery_app.py
 |-- gallery_checks.py
+|-- gallery_i18n.py
 |-- gallery_runtime.py
 |-- GITHUB_UPLOAD_COMMANDS.md
 |-- README.md
@@ -82,6 +85,12 @@ To choose a specific Python executable, set `PYTHON_EXE` in Command Prompt:
 set PYTHON_EXE=C:\Path\To\python.exe
 scripts\run_app.bat
 ```
+
+## Change Language
+
+Open the `Language` menu at the top of the window and choose `한국어` (Korean) or `English`. Buttons, status text, empty-state messages, and application dialog titles and messages update immediately. Your current photo, playback order, interval, and playback state are preserved.
+
+Korean is the default language. On Windows, your choice is stored in `%APPDATA%\ExtendedGallery\settings.json` and restored on the next launch. Operating-system controls, such as buttons in the folder picker, and system error details may follow your Windows display language.
 
 ## Usage
 

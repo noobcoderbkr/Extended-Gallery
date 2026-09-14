@@ -8,6 +8,8 @@ from types import ModuleType
 
 from PIL import Image
 
+from gallery_i18n import load_language, translate
+
 
 def require(condition: bool, message: str) -> None:
     # These checks also run in optimized, windowed executables.
@@ -16,6 +18,7 @@ def require(condition: bool, message: str) -> None:
 
 
 def run_self_test(app: ModuleType) -> None:
+    require(translate("en", "close") == "Close (Q)", "English translations must be bundled")
     for text, expected in [("0", app.MIN_INTERVAL), ("2.5", 2.5), ("bad", app.DEFAULT_INTERVAL), ("99999", app.MAX_INTERVAL)]:
         require(app.parse_interval_seconds(text) == expected, f"Invalid interval result for {text!r}")
     require(app.format_interval(3.0) == "3", "Integer interval formatting")
@@ -62,7 +65,8 @@ def run_gui_smoke_test(module: ModuleType) -> None:
 
         root = module.tk.Tk()
         root.attributes("-alpha", 0.0)
-        app = module.GalleryApp(root)
+        settings_path = Path(tmp) / "settings.json"
+        app = module.GalleryApp(root, settings_path=settings_path)
         callback_errors = []
         root.report_callback_exception = lambda *error: callback_errors.append(error)
         try:
@@ -70,15 +74,19 @@ def run_gui_smoke_test(module: ModuleType) -> None:
             app.load_folders([folders[0], *folders])
             require(app.folders == folders, "Load all five unique folders")
             require(len(app.files) == 5, "Load all five images")
-            for width, height in [(720, 480), (1100, 760), (1366, 768)]:
-                root.geometry(f"{width}x{height}")
-                pump_events(root)
-                for widget in app.toolbar_widgets:
-                    require(bool(widget.winfo_ismapped()), f"Hidden toolbar widget: {widget}")
-                    require(widget.winfo_width() >= widget.winfo_reqwidth(), f"Clipped toolbar widget: {widget}")
-                    require(widget.winfo_x() + widget.winfo_width() <= app.toolbar.winfo_width(), "Toolbar overflow")
-                require(app.photo is not None and app.photo.width() > 1, "Image must be rendered")
-                require(bool(app.status_bar.winfo_ismapped()), "Status bar must remain visible")
+            for menu_index, language in enumerate(("ko", "en")):
+                app.language_menu.invoke(menu_index)
+                require(app.language_var.get() == language, "Language menu must switch the interface")
+                require(load_language(settings_path) == language, "Language preference must be saved")
+                for width, height in [(720, 480), (1100, 760), (1366, 768)]:
+                    root.geometry(f"{width}x{height}")
+                    pump_events(root)
+                    for widget in app.toolbar_widgets:
+                        require(bool(widget.winfo_ismapped()), f"Hidden toolbar widget: {widget}")
+                        require(widget.winfo_width() >= widget.winfo_reqwidth(), f"Clipped toolbar widget: {widget}")
+                        require(widget.winfo_x() + widget.winfo_width() <= app.toolbar.winfo_width(), "Toolbar overflow")
+                    require(app.photo is not None and app.photo.width() > 1, "Image must be rendered")
+                    require(bool(app.status_bar.winfo_ismapped()), "Status bar must remain visible")
             app.interval_var.set("1")
             app.toggle_random()
             require(app.random_var.get(), "Random toggle")
@@ -86,6 +94,10 @@ def run_gui_smoke_test(module: ModuleType) -> None:
             app.toggle_slideshow()
             pump_events(root)
             require(app.playing and app.fullscreen, "Slideshow must enter fullscreen")
+            timer = app.timer_id
+            current = app.current_path()
+            app.language_menu.invoke(0)
+            require(app.playing and app.timer_id == timer and app.current_path() == current, "Language switch must preserve playback")
             app.hide_controls()
             require(not app.controls_visible, "Fullscreen controls must hide")
             app.leave_fullscreen()
