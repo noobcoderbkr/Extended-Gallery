@@ -1,0 +1,294 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from PIL import Image
+
+import gallery_app as gallery
+from gallery_checks import pump_events
+from scripts import build_exe
+
+
+class FolderTests(unittest.TestCase):
+    def test_deduplicate_before_applying_limit(self):
+        folders = [Path(tempfile.gettempdir()) / f"gallery-{index}" for index in range(6)]
+        expected = [folder.resolve() for folder in folders[:5]]
+        self.assertEqual(gallery.normalize_folders([folders[0], *folders]), expected)
+
+    def test_resolved_alias_is_not_counted_twice(self):
+        folder = Path(tempfile.gettempdir()) / "gallery"
+        self.assertEqual(gallery.normalize_folders([folder, folder / "child" / ".."]), [folder.resolve()])
+
+    def test_optimized_diagnostics_detect_a_broken_parser(self):
+        result = subprocess.run(
+            [sys.executable, "-OO", "-c", "import gallery_app as a; a.parse_interval_seconds = lambda _: -999; a.self_test()"],
+            cwd=Path(gallery.__file__).parent, capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("AssertionError", result.stderr)
+
+    def test_diagnostic_failure_returns_error_and_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "result.json"
+            with patch.object(sys, "argv", ["gallery_app.py", "--self-test", "--test-report", str(report)]), patch.object(gallery, "parse_interval_seconds", return_value=-999), patch.object(sys, "stderr"):
+                self.assertEqual(gallery.main(), 1)
+            self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["status"], "error")
+
+
+class GalleryTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name)
+        gallery.configure_tk_library_paths()
+        self.root = gallery.tk.Tk()
+        self.root.withdraw()
+        self.root.attributes("-alpha", 0.0)
+        self.app = gallery.GalleryApp(self.root)
+        self.callback_errors = []
+        self.root.report_callback_exception = lambda *error: self.callback_errors.append(error)
+        self.addCleanup(self.app.close)
+        self.root.update_idletasks()
+        self.root.update()
+        warning_patch = patch.object(gallery.messagebox, "showwarning")
+        info_patch = patch.object(gallery.messagebox, "showinfo")
+        self.addCleanup(warning_patch.stop)
+        self.addCleanup(info_patch.stop)
+        self.warning = warning_patch.start()
+        self.info = info_patch.start()
+
+    def tearDown(self):
+        self.assertEqual(self.callback_errors, [])
+
+    def folder(self, name, names=("photo.png",)):
+        folder = self.base / name
+        folder.mkdir()
+        for filename in names:
+            Image.new("RGB", (32, 24), "#4080c0").save(folder / filename)
+        return folder
+
+    def test_loads_five_unique_folders(self):
+        folders = [self.folder(str(index)) for index in range(6)]
+        self.app.load_folders([folders[0], *folders])
+        self.assertEqual(self.app.folders, folders[:5])
+        self.assertEqual(len(self.app.files), 5)
+        self.assertEqual(len(set(self.app.files)), 5)
+
+    def test_only_corrupt_images_stop_without_recursion_or_repeat_dialogs(self):
+        folder = self.folder("broken", names=())
+        for index in range(3):
+            (folder / f"{index}.jpg").write_bytes(b"invalid image")
+        self.app.load_folders([folder])
+        self.assertIsNone(self.app.original_image)
+        self.assertEqual(len(self.app.failed_files), 3)
+        self.assertEqual(self.warning.call_count, 1)
+        self.app.next_image()
+        self.app.previous_image()
+        self.app.toggle_slideshow()
+        self.assertEqual(self.warning.call_count, 1)
+        self.assertFalse(self.app.playing)
+        self.assertIsNone(self.app.timer_id)
+        self.assertEqual(str(self.app.play_button["state"]), "disabled")
+
+    def test_skipping_corrupt_images_preserves_navigation_direction(self):
+        folder = self.folder("mixed", names=("a.png", "c.png"))
+        (folder / "b.png").write_bytes(b"invalid image")
+        self.app.load_folders([folder])
+        self.app.next_image()
+        self.assertEqual(self.app.current_path().name, "c.png")
+        self.app.previous_image()
+        self.assertEqual(self.app.current_path().name, "a.png")
+        self.assertEqual(self.warning.call_count, 1)
+
+    def test_deleted_images_cancel_running_slideshow(self):
+        folder = self.folder("deleted", names=("a.png", "b.png"))
+        self.app.load_folders([folder])
+        self.app.playing = True
+        self.app._schedule_next()
+        timer = self.app.timer_id
+        for path in self.app.files:
+            path.unlink()
+        self.app.next_image()
+        self.assertFalse(self.app.playing)
+        self.assertIsNone(self.app.timer_id)
+        self.assertNotIn(timer, self.root.tk.call("after", "info"))
+
+    def test_reloading_retries_previously_corrupt_files(self):
+        folder = self.folder("retry", names=())
+        image = folder / "photo.png"
+        image.write_bytes(b"invalid")
+        self.app.load_folders([folder])
+        Image.new("RGB", (32, 24), "green").save(image)
+        self.app.load_folders([folder])
+        self.assertEqual(self.app.failed_files, set())
+        self.assertIsNotNone(self.app.original_image)
+
+    def test_partial_folder_failure_keeps_readable_folders(self):
+        good = self.folder("good")
+        denied = self.folder("denied")
+        read = gallery.list_images
+
+        def scan(folder):
+            if folder == denied:
+                raise PermissionError("access denied")
+            return read(folder)
+
+        with patch.object(gallery, "list_images", side_effect=scan):
+            self.app.load_folders([denied, good])
+        self.assertEqual(self.app.folders, [good])
+        self.assertEqual(len(self.app.files), 1)
+        self.warning.assert_called_once()
+
+    def test_total_folder_failure_preserves_previous_images(self):
+        good = self.folder("existing")
+        self.app.load_folders([good])
+        previous = self.app.current_path()
+        self.app.load_folders([self.base / "missing", previous])
+        self.assertEqual(self.app.current_path(), previous)
+        self.assertEqual(self.app.folders, [good])
+        self.warning.assert_called_once()
+
+    def test_folder_dialog_deduplicates_and_stops_at_five(self):
+        folders = [self.folder(str(index)) for index in range(6)]
+        with patch.object(gallery.filedialog, "askdirectory", side_effect=[str(folders[0]), *map(str, folders)]) as dialog, patch.object(gallery.messagebox, "askyesno", return_value=True):
+            self.app.open_folder()
+        self.assertEqual(self.app.folders, folders[:5])
+        self.assertEqual(dialog.call_count, 6)
+        self.info.assert_called_once()
+
+    def test_cancelling_first_dialog_keeps_existing_folder(self):
+        folder = self.folder("existing")
+        self.app.load_folders([folder])
+        with patch.object(gallery.filedialog, "askdirectory", return_value=""):
+            self.app.open_folder()
+        self.assertEqual(self.app.folders, [folder])
+
+    def test_editing_shortcuts_do_not_change_images(self):
+        folder = self.folder("editing", names=("a.png", "b.png"))
+        self.app.load_folders([folder])
+        before = self.app.current_path()
+        for key in ("Left", "Right", "space", "q", "o", "plus", "minus"):
+            action = unittest.mock.Mock()
+            event = SimpleNamespace(widget=self.app.interval_box, keysym=key)
+            self.app._handle_shortcut(event, action)
+            action.assert_not_called()
+        self.assertEqual(self.app.current_path(), before)
+
+    def test_button_space_is_not_invoked_twice(self):
+        for widget in (self.app.play_button, self.app.random_button):
+            action = unittest.mock.Mock()
+            self.app._handle_shortcut(SimpleNamespace(widget=widget, keysym="space"), action)
+            action.assert_not_called()
+
+    def test_shortcuts_still_work_outside_inputs(self):
+        action = unittest.mock.Mock()
+        result = self.app._handle_shortcut(SimpleNamespace(widget=self.app.image_label, keysym="Left"), action)
+        self.assertEqual(result, "break")
+        action.assert_called_once()
+
+    def test_narrow_toolbar_has_no_clipping_or_overlaps(self):
+        self.root.deiconify()
+        self.root.geometry("720x480")
+        for playing in (False, True):
+            self.app.playing = playing
+            self.app._update_buttons()
+            pump_events(self.root)
+            self.assertTrue(self.app.status_bar.winfo_ismapped())
+            rectangles = []
+            for widget in self.app.toolbar_widgets:
+                self.assertTrue(widget.winfo_ismapped())
+                self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth())
+                x, y = widget.winfo_x(), widget.winfo_y()
+                right, bottom = x + widget.winfo_width(), y + widget.winfo_height()
+                self.assertLessEqual(right, self.app.toolbar.winfo_width())
+                self.assertLessEqual(bottom, self.app.toolbar.winfo_height())
+                for left, top, old_right, old_bottom in rectangles:
+                    self.assertTrue(right <= left or x >= old_right or bottom <= top or y >= old_bottom)
+                rectangles.append((x, y, right, bottom))
+
+    def test_random_cycles_and_timer_replacement(self):
+        self.app.load_folders([self.folder(str(index)) for index in range(5)])
+        self.app.toggle_random()
+        cycles = []
+        for _ in range(3):
+            cycle = []
+            for _ in range(5):
+                cycle.append(self.app.current_file_index())
+                self.app.next_image()
+            self.assertEqual(sorted(cycle), list(range(5)))
+            if cycles:
+                self.assertNotEqual(cycles[-1][-1], cycle[0])
+            cycles.append(cycle)
+        self.app.playing = True
+        self.app._schedule_next()
+        first = self.app.timer_id
+        self.app.next_image()
+        self.assertNotIn(first, self.root.tk.call("after", "info"))
+        self.app.stop_slideshow()
+        self.assertIsNone(self.app.timer_id)
+
+
+class BuildTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name)
+        root_patch = patch.object(build_exe, "PROJECT_ROOT", self.base)
+        self.addCleanup(root_patch.stop)
+        root_patch.start()
+
+    def test_install_failure_stops_before_build(self):
+        with patch.object(build_exe.subprocess, "run", side_effect=subprocess.CalledProcessError(7, "pip")) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                build_exe.build()
+        self.assertEqual(run.call_count, 1)
+
+    def test_pyinstaller_failure_stops_before_diagnostics(self):
+        with patch.object(build_exe.subprocess, "run", side_effect=[None, subprocess.CalledProcessError(9, "PyInstaller")]) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                build_exe.build(skip_install=True)
+        self.assertEqual(run.call_count, 2)
+
+    def test_broken_tk_stops_before_packaging(self):
+        with patch.object(build_exe.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "smoke-test")) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                build_exe.build(skip_install=True)
+        self.assertEqual(run.call_count, 1)
+
+    def test_missing_executable_is_a_failure(self):
+        with patch.object(build_exe.subprocess, "run"):
+            with self.assertRaisesRegex(RuntimeError, "missing"):
+                build_exe.build(skip_install=True)
+
+    def test_build_verifies_both_executable_reports(self):
+        executable = self.base / "dist" / "GallerySlideshow.exe"
+        executable.parent.mkdir()
+        executable.touch()
+
+        def run(command, **kwargs):
+            if "--test-report" in command:
+                report = Path(command[-1])
+                report.write_text(json.dumps({"status": "ok", "check": command[1][2:]}), encoding="utf-8")
+
+        with patch.object(build_exe.subprocess, "run", side_effect=run) as process:
+            self.assertEqual(build_exe.build(skip_install=True), executable)
+        self.assertEqual(process.call_count, 4)
+
+    def test_missing_diagnostic_report_is_not_success(self):
+        executable = self.base / "dist" / "GallerySlideshow.exe"
+        executable.parent.mkdir()
+        executable.touch()
+        with patch.object(build_exe.subprocess, "run"):
+            with self.assertRaises(FileNotFoundError):
+                build_exe.build(skip_install=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

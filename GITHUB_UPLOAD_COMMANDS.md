@@ -1,86 +1,65 @@
-# GitHub 업로드 명령어
+# GitHub 업로드 안내
 
-아래 명령은 이 프로젝트 폴더를 GitHub 저장소에 처음 올릴 때 사용하는 PowerShell 명령어입니다.
+대상 폴더: `C:\git\Extended Gallery`
 
-## 1. GitHub에서 새 저장소 만들기
+저장소: `https://github.com/noobcoderbkr/Extended-Gallery.git`
 
-GitHub에서 새 repository를 만들고, 저장소 이름은 공백 없이 `Extended-Gallery`처럼 지정하는 것을 권장합니다.
+## 저장소 생성
 
-새 저장소를 만들 때 `Add a README file`은 체크하지 마세요. 이 프로젝트에는 이미 `README.md`가 들어 있습니다.
+1. GitHub에서 Owner를 `noobcoderbkr`, Repository name을 `Extended-Gallery`로 설정합니다.
+2. 공개하려면 Public, 비공개로 관리하려면 Private을 선택합니다.
+3. README는 Off, .gitignore와 license는 추가하지 않고 빈 저장소를 생성합니다. 로컬에 이미 파일과 커밋이 있습니다.
 
-## 2. 프로젝트 폴더로 이동하기
+Description 예시:
+
+```text
+A lightweight Python photo slideshow viewer supporting up to five folders, random playback, and fullscreen viewing.
+```
+
+## 현재 프로젝트 올리기
+
+이 폴더는 이미 Git 초기화, `main` 브랜치, `origin` 설정을 마친 상태입니다. 아래 명령으로 수정 내용을 확인하고 커밋한 뒤 올립니다.
 
 ```powershell
 cd "C:\git\Extended Gallery"
-```
-
-## 3. Git 저장소 초기화하기
-
-```powershell
-git init
+git status
+git diff --stat
 git add .
-git commit -m "Initial commit"
-git branch -M main
-```
-
-## 4. GitHub 저장소 연결하고 올리기
-
-아래 명령은 GitHub 아이디가 `noobcoderbkr`이고, 저장소 이름이 `Extended-Gallery`일 때 사용하는 명령입니다.
-
-```powershell
-git remote add origin https://github.com/noobcoderbkr/Extended-Gallery.git
+git commit -m "Fix slideshow errors and verify Windows builds"
 git push -u origin main
 ```
 
-이미 `origin`이 등록되어 있으면 아래 명령을 사용하세요.
+수정 내용이 이미 커밋되어 `nothing to commit`으로 표시되면 `git push -u origin main`만 실행하면 됩니다. EXE와 빌드 임시 파일은 `.gitignore`로 제외됩니다.
+
+## 원격 주소 확인
+
+```powershell
+git remote -v
+```
+
+주소가 다르거나 잘못 등록되어 있을 때:
 
 ```powershell
 git remote set-url origin https://github.com/noobcoderbkr/Extended-Gallery.git
-git push -u origin main
 ```
 
-## origin 오류가 날 때
-
-이미 `origin`이 등록되어 있다는 오류가 나오면 아래 명령을 사용하세요.
+`origin`이 없는 새 로컬 저장소에서만 다음 명령을 사용합니다.
 
 ```powershell
-git remote set-url origin https://github.com/YOUR_NAME/Extended-Gallery.git
-git push -u origin main
+git remote add origin https://github.com/noobcoderbkr/Extended-Gallery.git
 ```
 
-## Repository not found 오류가 날 때
+## 오류 확인
 
-아래 오류가 나오면 GitHub에 해당 저장소가 아직 없거나, 현재 로그인한 계정에 접근 권한이 없는 상태입니다.
+`failed to push some refs`는 요약 메시지입니다. 바로 앞줄의 구체적인 오류를 확인해야 합니다.
 
-```text
-remote: Repository not found.
-fatal: repository 'https://github.com/noobcoderbkr/Extended-Gallery.git/' not found
-```
-
-해결 방법:
-
-1. GitHub에 로그인합니다.
-2. 새 저장소를 만듭니다.
-3. Owner는 `noobcoderbkr`, Repository name은 `Extended-Gallery`로 설정합니다.
-4. `Add a README file`, `.gitignore`, `license`는 체크하지 않습니다.
-5. 저장소를 만든 뒤 아래 명령을 다시 실행합니다.
+- `Repository not found`: 저장소 생성 여부, 주소, 인증된 GitHub 계정의 접근 권한을 확인합니다. Private 저장소는 권한이 있는 계정으로 인증해야 합니다.
+- `src refspec main does not match any`: `git log -1`과 `git branch --show-current`로 커밋과 브랜치를 확인합니다. 현재 준비된 폴더에는 초기 커밋과 `main` 브랜치가 있습니다.
+- `non-fast-forward` 또는 `fetch first`: 원격에 별도 커밋이 있는 상태입니다. 아래 읽기 명령으로 이력을 확인하고 원격 변경을 통합한 다음 다시 올립니다.
 
 ```powershell
-cd "C:\git\Extended Gallery"
-git push -u origin main
+git fetch origin
+git log --oneline --graph --all -12
 ```
 
-저장소 이름을 다르게 만들었다면 원격 주소를 그 이름에 맞게 바꿔야 합니다.
-
-```powershell
-git remote set-url origin https://github.com/noobcoderbkr/저장소이름.git
-git push -u origin main
-```
-
-## 올리기 전에 확인하면 좋은 명령
-
-```powershell
-git status
-```
-
-`nothing to commit` 또는 커밋할 파일 목록이 정상적으로 보이면 준비가 된 상태입니다.
+저장소 생성 시 README 등을 추가하지 않았다면 원격에 별도 초기 커밋이 생기지 않습니다.

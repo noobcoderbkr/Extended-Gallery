@@ -1,10 +1,10 @@
-# Python Gallery Slideshow
+# Extended Gallery
 
 Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그램입니다. 사진 폴더를 최대 5개까지 선택해서 여러 폴더의 이미지를 한 번에 볼 수 있습니다.
 
 ## 개발 목적
 
-이 프로그램은 여러 위치에 나뉘어 저장된 사진을 복잡한 사진 관리 프로그램 없이 빠르게 감상하기 위해 만들었습니다. 일반 이미지 뷰어는 보통 한 폴더를 기준으로 사진을 보여주기 때문에, 날짜별·행사별·작업별로 폴더가 나뉘어 있으면 폴더를 계속 바꿔 열어야 합니다. Python Gallery Slideshow는 최대 5개의 폴더를 한 번에 선택해 여러 폴더의 이미지를 하나의 목록처럼 이어서 볼 수 있도록 하는 데 목적이 있습니다.
+이 프로그램은 여러 위치에 나뉘어 저장된 사진을 복잡한 사진 관리 프로그램 없이 빠르게 감상하기 위해 만들었습니다. 일반 이미지 뷰어는 보통 한 폴더를 기준으로 사진을 보여주기 때문에, 날짜별·행사별·작업별로 폴더가 나뉘어 있으면 폴더를 계속 바꿔 열어야 합니다. Extended Gallery는 최대 5개의 폴더를 선택해 여러 폴더의 이미지를 하나의 목록처럼 이어서 볼 수 있도록 하는 데 목적이 있습니다.
 
 특히 다음과 같은 상황을 염두에 두었습니다.
 
@@ -26,6 +26,8 @@ Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그
 - 슬라이드쇼 시작 시 자동 전체화면 전환
 - 전체화면에서 버튼과 상태바 자동 숨김
 - Windows용 단일 실행 파일 빌드 지원
+- 손상된 이미지 건너뛰기와 폴더 접근 오류 안내
+- 창 너비에 맞춰 줄바꿈되는 도구 모음
 
 ## 폴더 구조
 
@@ -37,11 +39,18 @@ Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그
 ├── scripts/
 │   ├── build_exe.bat
 │   ├── build_exe.ps1
+│   ├── build_exe.py
 │   └── run_app.bat
+├── tests/
+│   └── test_gallery.py
 ├── .gitattributes
 ├── .gitignore
 ├── gallery_app.py
+├── gallery_checks.py
+├── gallery_runtime.py
+├── GITHUB_UPLOAD_COMMANDS.md
 ├── README.md
+├── requirements-build.txt
 └── requirements.txt
 ```
 
@@ -74,6 +83,16 @@ scripts\run_app.bat
 3. 다른 폴더도 추가할지 묻는 창에서 `예`를 누르면 폴더를 더 선택할 수 있습니다.
 4. 최대 5개 폴더까지 선택하면 프로그램이 선택한 폴더들의 이미지를 합쳐서 보여줍니다.
 
+명령줄에서도 여러 폴더를 지정할 수 있습니다. 같은 폴더는 한 번만 포함하며, 처음 등장한 서로 다른 폴더를 최대 5개까지 사용합니다.
+
+```powershell
+python gallery_app.py "C:\Photos\Travel" "D:\Photos\Family"
+```
+
+폴더 선택 순서대로 이미지를 합치고, 각 폴더 안에서는 파일명 순으로 정렬합니다. 하위 폴더는 자동 탐색하지 않습니다. GIF와 여러 페이지 TIFF는 첫 프레임만 표시합니다.
+
+읽을 수 없는 폴더는 안내 후 건너뜁니다. 모든 폴더를 읽지 못하면 기존 사진 목록을 유지합니다. 손상된 이미지는 해당 목록에서 건너뛰며, 읽을 수 있는 사진이 하나도 없으면 재생을 중단합니다. 파일을 복구한 후 폴더를 다시 열면 재시도합니다.
+
 ## 단축키
 
 | 기능 | 키 |
@@ -83,9 +102,11 @@ scripts\run_app.bat
 | 정지 | `S` |
 | 이전 / 다음 | `Left`, `Right` |
 | 랜덤 토글 | `R` |
-| 전체화면 전환 | `F`, `Esc` |
+| 전체화면 전환 / 해제 | `F` / `Esc` |
 | 넘김 시간 조절 | `+`, `-` |
 | 닫기 | `Q` |
+
+시간 입력란에 커서가 있을 때는 방향키와 문자 키를 입력 편집에 사용합니다. Enter로 입력값을 적용할 수 있습니다.
 
 ## EXE 빌드
 
@@ -101,9 +122,23 @@ CMD:
 scripts\build_exe.bat
 ```
 
-완성된 실행 파일은 `dist\GallerySlideshow.exe`에 생성됩니다. 빌드 결과물은 GitHub 저장소에 직접 커밋하지 말고, GitHub Releases나 Actions artifact로 배포하는 것을 권장합니다.
+두 명령은 공통 빌드 스크립트 `scripts/build_exe.py`를 실행합니다. 이 스크립트는 `requirements-build.txt`의 빌드 의존성을 설치하고, GUI 환경을 확인한 다음 EXE를 생성합니다. 완성된 EXE에서도 자체 테스트와 GUI 테스트를 실행하며, 어느 단계든 실패하면 실패 코드로 종료합니다.
+
+완성된 실행 파일은 기존 파일명과의 호환성을 위해 `dist\GallerySlideshow.exe`로 생성됩니다. 앱에 표시되는 이름은 Extended Gallery입니다. 빌드 결과물은 GitHub Releases나 Actions artifact로 배포할 수 있으며, `.gitignore`에서 제외됩니다.
+
+Python 경로를 지정하거나 이미 설치된 빌드 도구를 사용하려면 다음과 같이 실행합니다.
+
+```powershell
+.\scripts\build_exe.ps1 -PythonExe "C:\Path\To\python.exe" -SkipInstall
+```
 
 ## 테스트
+
+오류 처리, 폴더 선택, 키보드 입력, UI 배치, 빌드 실패 처리를 검사하는 회귀 테스트:
+
+```powershell
+python -m unittest discover -s tests -v
+```
 
 GUI를 띄우지 않는 자체 테스트:
 
@@ -117,26 +152,15 @@ GUI 초기화까지 짧게 확인:
 python gallery_app.py --smoke-test-gui
 ```
 
+`gallery_checks.py`의 진단은 최적화된 EXE에서도 검사가 제거되지 않도록 명시적인 조건 검사를 사용합니다. 창 모드 EXE의 결과는 JSON 파일로도 확인할 수 있습니다.
+
+```powershell
+python -OO gallery_app.py --self-test
+python gallery_app.py --smoke-test-gui --test-report "$env:TEMP\gallery-gui-result.json"
+```
+
+GitHub Actions는 push와 pull request에서 회귀 테스트, 자체 테스트, 최적화 진단, GUI 테스트를 실행합니다. Actions에서 CI를 수동 실행하면 EXE 빌드와 EXE 진단도 실행하고 결과물을 artifact로 제공합니다.
+
 ## GitHub에 올리기
 
-GitHub에서 새 저장소를 만든 뒤, PowerShell에서 아래 명령을 실행하세요. 저장소 이름은 공백 없이 `Extended-Gallery`처럼 만드는 것을 권장합니다.
-
-```powershell
-cd "C:\git\Extended Gallery"
-
-git init
-git add .
-git commit -m "Initial commit"
-git branch -M main
-git remote add origin https://github.com/YOUR_NAME/Extended-Gallery.git
-git push -u origin main
-```
-
-`YOUR_NAME`과 저장소 주소는 본인의 GitHub 계정/저장소 주소로 바꾸면 됩니다.
-
-이미 `origin`이 등록되어 있다는 오류가 나오면 아래 명령으로 주소를 바꾼 뒤 다시 올리면 됩니다.
-
-```powershell
-git remote set-url origin https://github.com/YOUR_NAME/Extended-Gallery.git
-git push -u origin main
-```
+저장소 생성 설정, 현재 프로젝트의 업로드 명령, 오류 확인 방법은 [GitHub 업로드 안내](GITHUB_UPLOAD_COMMANDS.md)에 정리되어 있습니다.

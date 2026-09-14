@@ -1,17 +1,20 @@
 from __future__ import annotations
 
+import argparse
+import json
 import random
-import os
 import sys
-import tempfile
+import tkinter as tk
+from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog, messagebox
-import tkinter as tk
 
 from PIL import Image, ImageOps, ImageTk
 
+from gallery_runtime import configure_tk_library_paths, format_tcl_path
 
-APP_TITLE = "Python Gallery Slideshow"
+
+APP_TITLE = "Extended Gallery"
 IMAGE_EXTENSIONS = {
     ".jpg",
     ".jpeg",
@@ -28,25 +31,6 @@ MAX_INTERVAL = 3600.0
 MAX_FOLDERS = 5
 
 
-def format_tcl_path(path: Path) -> str:
-    text = str(path).replace("\\", "/")
-    if sys.platform.startswith("win") and len(text) >= 2 and text[1] == ":":
-        return f"//?/{text}"
-    return text
-
-
-def configure_tk_library_paths() -> None:
-    meipass = getattr(sys, "_MEIPASS", None)
-    if not meipass:
-        return
-
-    base = Path(meipass)
-    for env_name, folder_name in (("TCL_LIBRARY", "_tcl_data"), ("TK_LIBRARY", "_tk_data")):
-        folder = base / folder_name
-        if folder.is_dir():
-            os.environ[env_name] = format_tcl_path(folder)
-
-
 def list_images(folder: Path) -> list[Path]:
     return sorted(
         (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS),
@@ -61,9 +45,22 @@ def normalize_folder(folder: Path) -> Path:
         return folder.absolute()
 
 
+def normalize_folders(folders: list[Path]) -> list[Path]:
+    selected: list[Path] = []
+    seen: set[Path] = set()
+    for folder in folders:
+        folder = normalize_folder(folder)
+        if folder not in seen:
+            selected.append(folder)
+            seen.add(folder)
+        if len(selected) == MAX_FOLDERS:
+            break
+    return selected
+
+
 def list_images_from_folders(folders: list[Path]) -> list[Path]:
     files: list[Path] = []
-    for folder in folders:
+    for folder in normalize_folders(folders):
         files.extend(list_images(folder))
     return files
 
@@ -109,6 +106,7 @@ class GalleryApp:
 
         self.folders: list[Path] = []
         self.files: list[Path] = []
+        self.failed_files: set[Path] = set()
         self.order: list[int] = []
         self.position = -1
         self.original_image: Image.Image | None = None
@@ -164,24 +162,13 @@ class GalleryApp:
             **button_style,
         )
 
-        for widget in (
-            self.open_button,
-            self.prev_button,
-            self.play_button,
-            self.stop_button,
-            self.next_button,
-            self.random_button,
-            self.fullscreen_button,
-        ):
-            widget.pack(side=tk.LEFT, padx=3)
-
-        tk.Label(
+        self.interval_label = tk.Label(
             self.toolbar,
             text="초:",
             bg="#111722",
             fg="#b7c1d2",
             font=("Malgun Gothic", 10),
-        ).pack(side=tk.LEFT, padx=(12, 3))
+        )
 
         self.minus_button = tk.Button(self.toolbar, text="-", width=3, command=lambda: self.adjust_interval(-1), **button_style)
         self.interval_box = tk.Spinbox(
@@ -199,12 +186,17 @@ class GalleryApp:
             relief=tk.FLAT,
         )
         self.plus_button = tk.Button(self.toolbar, text="+", width=3, command=lambda: self.adjust_interval(1), **button_style)
-        self.minus_button.pack(side=tk.LEFT, padx=(3, 2))
-        self.interval_box.pack(side=tk.LEFT)
-        self.plus_button.pack(side=tk.LEFT, padx=(2, 3))
+        self.interval_box.bind("<Return>", self._commit_interval)
+        self.interval_box.bind("<FocusOut>", lambda _event: self._normalize_interval())
 
         self.quit_button = tk.Button(self.toolbar, text="닫기 (Q)", command=self.close, **button_style)
-        self.quit_button.pack(side=tk.RIGHT, padx=3)
+        self.toolbar_widgets = (
+            self.open_button, self.prev_button, self.play_button, self.stop_button,
+            self.next_button, self.random_button, self.fullscreen_button,
+            self.interval_label, self.minus_button, self.interval_box,
+            self.plus_button, self.quit_button,
+        )
+        self.toolbar.bind("<Configure>", self._layout_toolbar)
 
         self.image_label = tk.Label(
             self.root,
@@ -227,7 +219,26 @@ class GalleryApp:
             pady=6,
             font=("Malgun Gothic", 9),
         )
-        self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
+        self.status_bar.pack(side=tk.BOTTOM, fill=tk.X, before=self.image_label)
+
+    def _layout_toolbar(self, _event: tk.Event | None = None) -> None:
+        width = self.toolbar.winfo_width()
+        if width <= 1:
+            return
+        padding, gap = 8, 6
+        x = y = padding
+        row_height = 0
+        for widget in self.toolbar_widgets:
+            item_width = min(widget.winfo_reqwidth(), max(1, width - 2 * padding))
+            item_height = widget.winfo_reqheight()
+            if x > padding and x + item_width > width - padding:
+                x = padding
+                y += row_height + gap
+                row_height = 0
+            widget.place(x=x, y=y, width=item_width, height=item_height)
+            x += item_width + gap
+            row_height = max(row_height, item_height)
+        self.toolbar.configure(height=y + row_height + padding)
 
     def _bind_keys(self) -> None:
         bindings = {
@@ -242,7 +253,7 @@ class GalleryApp:
             "<R>": self.toggle_random,
             "<f>": self.toggle_fullscreen,
             "<F>": self.toggle_fullscreen,
-            "<Escape>": self.toggle_fullscreen,
+            "<Escape>": self.leave_fullscreen,
             "<plus>": lambda: self.adjust_interval(1),
             "<KP_Add>": lambda: self.adjust_interval(1),
             "<minus>": lambda: self.adjust_interval(-1),
@@ -251,11 +262,29 @@ class GalleryApp:
             "<Q>": self.close,
         }
         for key, action in bindings.items():
-            self.root.bind(key, lambda _event, fn=action: fn())
+            self.root.bind(key, lambda event, fn=action: self._handle_shortcut(event, fn))
         self.root.bind("<Motion>", lambda _event: self.on_mouse_motion())
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
+    def _handle_shortcut(self, event: tk.Event, action: Callable[[], object]) -> str | None:
+        widget_class = event.widget.winfo_class()
+        if widget_class in {"Entry", "TEntry", "Spinbox", "TSpinbox", "Text", "TCombobox"}:
+            if event.keysym != "Escape":
+                return None
+        if event.keysym == "space" and widget_class in {
+            "Button", "TButton", "Checkbutton", "TCheckbutton", "Radiobutton", "TRadiobutton",
+        }:
+            return None
+        action()
+        return "break"
+
+    def _commit_interval(self, _event: tk.Event) -> str:
+        self._normalize_interval()
+        self.root.focus_set()
+        return "break"
+
     def open_folder(self) -> None:
+        self.pause_slideshow()
         selected_folders: list[Path] = []
         selected_keys: set[Path] = set()
         initial_dir = str(self.folders[-1]) if self.folders else None
@@ -294,11 +323,25 @@ class GalleryApp:
         self.load_folders([folder])
 
     def load_folders(self, folders: list[Path]) -> None:
-        folders = [normalize_folder(folder) for folder in folders if folder.is_dir()][:MAX_FOLDERS]
-        files = list_images_from_folders(folders)
         self.stop_slideshow(leave_fullscreen=False)
-        self.folders = folders
+        readable_folders: list[Path] = []
+        files: list[Path] = []
+        errors: list[str] = []
+        for folder in normalize_folders(folders):
+            try:
+                folder_files = list_images(folder)
+            except OSError as exc:
+                errors.append(f"{folder}\n{exc}")
+            else:
+                readable_folders.append(folder)
+                files.extend(folder_files)
+        if errors:
+            messagebox.showwarning("폴더 읽기 실패", "\n\n".join(errors), parent=self.root)
+        if not readable_folders:
+            return
+        self.folders = readable_folders
         self.files = files
+        self.failed_files.clear()
         current_index = 0 if files else -1
         self.order, self.position = build_order(len(files), self.random_var.get(), current_index)
         if files:
@@ -322,19 +365,40 @@ class GalleryApp:
             return None
         return self.files[index]
 
-    def show_current(self) -> None:
-        path = self.current_path()
-        if path is None:
-            return
-        try:
-            with Image.open(path) as image:
-                self.original_image = ImageOps.exif_transpose(image).copy()
-        except Exception as exc:
-            messagebox.showerror("이미지 열기 실패", f"{path.name}\n\n{exc}")
-            self.next_image()
-            return
-        self.render_current()
+    def show_current(self, direction: int = 1) -> None:
+        errors: list[str] = []
+        # Limit retries to one pass, including when every image is unreadable.
+        for _ in range(len(self.order)):
+            path = self.current_path()
+            if path is None:
+                return
+            if path not in self.failed_files:
+                try:
+                    with Image.open(path) as image:
+                        self.original_image = ImageOps.exif_transpose(image).copy()
+                except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+                    self.failed_files.add(path)
+                    errors.append(f"{path.name}: {exc}")
+                else:
+                    self.render_current()
+                    break
+            self.position = (self.position + direction) % len(self.order)
+        else:
+            self.original_image = None
+            self.photo = None
+            self.image_label.configure(image="", text="읽을 수 있는 이미지가 없습니다.")
+            self.playing = False
+            self._cancel_timer()
         self._update_status()
+        self._update_buttons()
+        if errors:
+            details = "\n".join(errors[:5])
+            if len(errors) > 5:
+                details += f"\n외 {len(errors) - 5}개"
+            messagebox.showwarning(
+                "이미지 건너뜀", f"읽을 수 없는 이미지 {len(errors)}개를 건너뛰었습니다.\n\n{details}",
+                parent=self.root,
+            )
 
     def queue_render(self) -> None:
         if self.resize_id:
@@ -362,6 +426,8 @@ class GalleryApp:
             self.open_folder()
             if not self.files:
                 return
+        if len(self.failed_files) == len(self.files):
+            return
         self.playing = True
         self.enter_fullscreen()
         self._schedule_next()
@@ -391,6 +457,7 @@ class GalleryApp:
     def _step(self, direction: int) -> None:
         if not self.files:
             return
+        self._cancel_timer()
         count = len(self.files)
         if count == 1:
             self.position = 0
@@ -408,7 +475,7 @@ class GalleryApp:
                 self.position = 0
         else:
             self.position = self.position - 1 if self.position > 0 else len(self.order) - 1
-        self.show_current()
+        self.show_current(direction)
         if self.playing:
             self._schedule_next()
 
@@ -450,11 +517,15 @@ class GalleryApp:
         if self.controls_visible:
             return
         self.toolbar.pack(side=tk.TOP, fill=tk.X, before=self.image_label)
-        self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
+        self.status_bar.pack(side=tk.BOTTOM, fill=tk.X, before=self.image_label)
         self.controls_visible = True
 
     def hide_controls(self) -> None:
+        self.hide_id = None
         if not self.fullscreen:
+            return
+        if self.root.focus_get() == self.interval_box:
+            self._schedule_hide_controls()
             return
         self.toolbar.pack_forget()
         self.status_bar.pack_forget()
@@ -509,11 +580,19 @@ class GalleryApp:
         self.play_button.configure(text="일시정지 (Space)" if self.playing else "시작 (Space)")
         self.random_button.configure(text="랜덤 ON (R)" if self.random_var.get() else "랜덤 OFF (R)")
         self.fullscreen_button.configure(text="GUI 화면 (Esc)" if self.fullscreen else "전체화면 (F/Esc)")
+        readable = len(self.files) > len(self.failed_files)
+        self.prev_button.configure(state=tk.NORMAL if readable else tk.DISABLED)
+        self.next_button.configure(state=tk.NORMAL if readable else tk.DISABLED)
+        self.play_button.configure(state=tk.NORMAL if readable or not self.files else tk.DISABLED)
+        self._layout_toolbar()
 
     def _update_status(self) -> None:
         if not self.files:
             folder_text = self._folder_status_text()
             self.status_var.set(f"{folder_text} | 이미지 0개")
+            return
+        if len(self.failed_files) == len(self.files):
+            self.status_var.set(f"{self._folder_status_text()} | 읽을 수 있는 이미지 없음 | 건너뜀 {len(self.failed_files)}개")
             return
         index = self.current_file_index()
         position_text = f"{self.position + 1}/{len(self.files)}"
@@ -522,6 +601,8 @@ class GalleryApp:
         interval = format_interval(parse_interval_seconds(self.interval_var.get()))
         folder_text = self._folder_status_text()
         self.status_var.set(f"{play} | {mode} | {folder_text} | {position_text} | {interval}초 | {self.files[index].name}")
+        if self.failed_files:
+            self.status_var.set(f"{self.status_var.get()} | 건너뜀 {len(self.failed_files)}개")
 
     def _folder_status_text(self) -> str:
         if not self.folders:
@@ -540,92 +621,47 @@ class GalleryApp:
 
 
 def self_test() -> None:
-    assert parse_interval_seconds("0") == MIN_INTERVAL
-    assert parse_interval_seconds("2.5") == 2.5
-    assert parse_interval_seconds("bad") == DEFAULT_INTERVAL
-    assert parse_interval_seconds("99999") == MAX_INTERVAL
-    assert format_interval(3.0) == "3"
-    assert format_interval(2.5) == "2.5"
-    assert build_order(4, False, 2) == ([0, 1, 2, 3], 2)
-    if sys.platform.startswith("win"):
-        assert format_tcl_path(Path("C:/tmp/tcl")) == "//?/C:/tmp/tcl"
+    from gallery_checks import run_self_test
 
-    rng = random.Random(7)
-    order, position = build_order(5, True, 3, rng)
-    assert position == 0
-    assert order[0] == 3
-    assert sorted(order) == [0, 1, 2, 3, 4]
-
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        Image.new("RGB", (24, 16), "#e44").save(folder / "b.JPG")
-        Image.new("RGB", (16, 24), "#44e").save(folder / "a.png")
-        (folder / "note.txt").write_text("ignore", encoding="utf-8")
-        extra_folder = folder / "extra"
-        extra_folder.mkdir()
-        Image.new("RGB", (20, 20), "#4e4").save(extra_folder / "c.bmp")
-
-        names = [p.name for p in list_images(folder)]
-        assert names == ["a.png", "b.JPG"]
-        all_names = [p.name for p in list_images_from_folders([extra_folder, folder])]
-        assert all_names == ["c.bmp", "a.png", "b.JPG"]
-        with Image.open(folder / "a.png") as image:
-            assert image.size == (16, 24)
-
-    print("self-test OK")
+    run_self_test(sys.modules[__name__])
 
 
 def smoke_test_gui() -> None:
+    from gallery_checks import run_gui_smoke_test
+
+    run_gui_smoke_test(sys.modules[__name__])
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="View photos from up to five folders.")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--self-test", action="store_true")
+    checks.add_argument("--smoke-test-gui", action="store_true")
+    parser.add_argument("--test-report", type=Path, help="Write diagnostic results as JSON.")
+    parser.add_argument("folders", nargs="*", type=Path)
+    args = parser.parse_args()
+    if args.test_report and not (args.self_test or args.smoke_test_gui):
+        parser.error("--test-report requires a diagnostic option")
     configure_tk_library_paths()
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        Image.new("RGB", (320, 180), "#f04").save(folder / "one.jpg")
-        Image.new("RGB", (180, 320), "#04f").save(folder / "two.png")
-        extra_folder = folder / "extra"
-        extra_folder.mkdir()
-        Image.new("RGB", (200, 200), "#0f4").save(extra_folder / "three.bmp")
-
-        root = tk.Tk()
-        app = GalleryApp(root)
-        root.update_idletasks()
-        root.update()
-
-        app.load_folders([folder, extra_folder])
-        assert len(app.folders) == 2
-        assert len(app.files) == 3
-        app.interval_var.set("1")
-        app.toggle_random()
-        assert app.random_var.get()
-        app.next_image()
-        app.toggle_slideshow()
-        root.update_idletasks()
-        root.update()
-        assert app.playing
-        assert app.fullscreen
-        app.hide_controls()
-        assert not app.controls_visible
-        app.leave_fullscreen()
-        app.stop_slideshow()
-        app.close()
-    print("gui smoke OK")
-
-
-def main() -> None:
-    configure_tk_library_paths()
-    if "--self-test" in sys.argv:
-        self_test()
-        return
-    if "--smoke-test-gui" in sys.argv:
-        smoke_test_gui()
-        return
+    if args.self_test or args.smoke_test_gui:
+        result = {"check": "self-test" if args.self_test else "smoke-test-gui", "status": "ok"}
+        try:
+            (self_test if args.self_test else smoke_test_gui)()
+        except Exception as exc:
+            result.update(status="error", error=f"{type(exc).__name__}: {exc}")
+            if sys.stderr is not None:
+                print(result["error"], file=sys.stderr)
+        if args.test_report:
+            args.test_report.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        return 0 if result["status"] == "ok" else 1
 
     root = tk.Tk()
     app = GalleryApp(root)
-    folders = [Path(arg) for arg in sys.argv[1:] if Path(arg).is_dir()][:MAX_FOLDERS]
-    if folders:
-        app.load_folders(folders)
+    if args.folders:
+        app.load_folders(args.folders)
     root.mainloop()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

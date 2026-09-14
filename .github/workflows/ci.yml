@@ -24,6 +24,15 @@ jobs:
       - name: Run self-test
         run: python gallery_app.py --self-test
 
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run optimized diagnostics
+        run: python -OO gallery_app.py --self-test
+
+      - name: Run GUI smoke test
+        run: python gallery_app.py --smoke-test-gui
+
   build-windows-exe:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
@@ -38,14 +47,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt
-
-      - name: Build executable
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --optimize 2 --name GallerySlideshow --exclude-module numpy --exclude-module pandas --exclude-module matplotlib gallery_app.py
+      - name: Build and verify executable
+        run: python scripts/build_exe.py
 
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
           name: GallerySlideshow-windows
           path: dist/GallerySlideshow.exe
+          if-no-files-found: error
