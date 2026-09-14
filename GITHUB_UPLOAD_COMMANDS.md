@@ -25,17 +25,17 @@ git branch -M main
 
 ## 4. GitHub 저장소 연결하고 올리기
 
-`YOUR_NAME`을 본인의 GitHub 아이디로 바꿔서 실행하세요.
+아래 명령은 GitHub 아이디가 `noobcoderbkr`이고, 저장소 이름이 `Extended-Gallery`일 때 사용하는 명령입니다.
 
 ```powershell
-git remote add origin https://github.com/YOUR_NAME/Extended-Gallery.git
+git remote add origin https://github.com/noobcoderbkr/Extended-Gallery.git
 git push -u origin main
 ```
 
-예를 들어 GitHub 아이디가 `violet123`이면 아래처럼 입력합니다.
+이미 `origin`이 등록되어 있으면 아래 명령을 사용하세요.
 
 ```powershell
-git remote add origin https://github.com/violet123/Extended-Gallery.git
+git remote set-url origin https://github.com/noobcoderbkr/Extended-Gallery.git
 git push -u origin main
 ```
 
@@ -45,6 +45,35 @@ git push -u origin main
 
 ```powershell
 git remote set-url origin https://github.com/YOUR_NAME/Extended-Gallery.git
+git push -u origin main
+```
+
+## Repository not found 오류가 날 때
+
+아래 오류가 나오면 GitHub에 해당 저장소가 아직 없거나, 현재 로그인한 계정에 접근 권한이 없는 상태입니다.
+
+```text
+remote: Repository not found.
+fatal: repository 'https://github.com/noobcoderbkr/Extended-Gallery.git/' not found
+```
+
+해결 방법:
+
+1. GitHub에 로그인합니다.
+2. 새 저장소를 만듭니다.
+3. Owner는 `noobcoderbkr`, Repository name은 `Extended-Gallery`로 설정합니다.
+4. `Add a README file`, `.gitignore`, `license`는 체크하지 않습니다.
+5. 저장소를 만든 뒤 아래 명령을 다시 실행합니다.
+
+```powershell
+cd "C:\git\Extended Gallery"
+git push -u origin main
+```
+
+저장소 이름을 다르게 만들었다면 원격 주소를 그 이름에 맞게 바꿔야 합니다.
+
+```powershell
+git remote set-url origin https://github.com/noobcoderbkr/저장소이름.git
 git push -u origin main
 ```
 
