@@ -73,7 +73,7 @@ class FolderTests(unittest.TestCase):
 
     def test_self_test_rejects_incorrect_folder_limits(self):
         for limit in (4, 6):
-            with self.subTest(limit=limit), patch.object(gallery, "MAX_FOLDERS", limit):
+            with self.subTest(limit=limit), patch("gallery_core.MAX_FOLDERS", limit):
                 with self.assertRaisesRegex(AssertionError, "Limit to five unique folders"):
                     gallery.self_test()
 
