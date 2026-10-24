@@ -112,7 +112,7 @@ def run_gui_smoke_test(module: ModuleType) -> None:
         root = module.tk.Tk()
         root.attributes("-alpha", 0.0)
         settings_path = Path(tmp) / "settings.json"
-        app = module.GalleryApp(root, settings_path=settings_path)
+        app = module.GalleryApp(root, settings_path=settings_path, background_loading=False)
         callback_errors = []
         root.report_callback_exception = lambda *error: callback_errors.append(error)
         try:

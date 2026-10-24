@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from PIL import Image
+from gallery_core import parse_interval_seconds
 
 import gallery_app as gallery
 from gallery_checks import wait_for_toolbar, wait_for_ui
@@ -17,6 +18,13 @@ from scripts import build_exe
 
 
 class FolderTests(unittest.TestCase):
+    def test_interval_rejects_nonfinite_values(self):
+        self.assertEqual(parse_interval_seconds("nan"), gallery.DEFAULT_INTERVAL)
+        self.assertEqual(parse_interval_seconds("inf"), gallery.DEFAULT_INTERVAL)
+        self.assertEqual(parse_interval_seconds("-inf"), gallery.DEFAULT_INTERVAL)
+        self.assertEqual(parse_interval_seconds("1.24"), 1.2)
+        self.assertEqual(parse_interval_seconds("1.26"), 1.3)
+
     def test_deduplicate_before_applying_limit(self):
         folders = [Path(tempfile.gettempdir()) / f"gallery-{index}" for index in range(6)]
         expected = [folder.resolve() for folder in folders[:5]]
@@ -65,7 +73,7 @@ class FolderTests(unittest.TestCase):
 
     def test_self_test_rejects_incorrect_folder_limits(self):
         for limit in (4, 6):
-            with self.subTest(limit=limit), patch.object(gallery, "MAX_FOLDERS", limit):
+            with self.subTest(limit=limit), patch("gallery_core.MAX_FOLDERS", limit):
                 with self.assertRaisesRegex(AssertionError, "Limit to five unique folders"):
                     gallery.self_test()
 
@@ -141,7 +149,7 @@ class GalleryTests(unittest.TestCase):
         self.root = gallery.tk.Tk()
         self.root.withdraw()
         self.root.attributes("-alpha", 0.0)
-        self.app = gallery.GalleryApp(self.root, settings_path=self.base / "settings.json")
+        self.app = gallery.GalleryApp(self.root, settings_path=self.base / "settings.json", background_loading=False)
         self.callback_errors = []
         self.root.report_callback_exception = lambda *error: self.callback_errors.append(error)
         self.addCleanup(self.app.close)
@@ -324,6 +332,21 @@ class GalleryTests(unittest.TestCase):
         self.assertNotIn(timer, pending)
         self.assertIn(self.app.hide_id, pending)
 
+    def test_render_exception_skips_file(self):
+        folder = self.folder("render", names=("a.png", "b.png"))
+        with patch.object(self.app, "render_current", side_effect=[gallery.tk.TclError("render failed"), None]):
+            self.app.load_folders([folder])
+        self.assertEqual(self.app.current_path().name, "b.png")
+        self.assertIn(folder / "a.png", self.app.failed_files)
+
+    def test_playback_errors_do_not_open_modal_warning(self):
+        folder = self.folder("playback-errors", names=("a.png",))
+        (folder / "b.jpg").write_bytes(b"not an image")
+        self.app.load_folders([folder])
+        self.app.playing = True
+        self.app.next_image()
+        self.warning.assert_not_called()
+
     def test_random_cycles_and_timer_replacement(self):
         self.app.load_folders([self.folder(str(index)) for index in range(5)])
         self.app.toggle_random()
@@ -344,6 +367,54 @@ class GalleryTests(unittest.TestCase):
         self.assertNotIn(first, self.root.tk.call("after", "info"))
         self.app.stop_slideshow()
         self.assertIsNone(self.app.timer_id)
+
+
+class AsyncGalleryTests(unittest.TestCase):
+    def test_async_load_is_polled_on_tk_thread(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root = gallery.tk.Tk()
+            root.withdraw()
+            app = gallery.GalleryApp(root, settings_path=Path(tmp) / "settings.json")
+            try:
+                folder = Path(tmp) / "images"
+                folder.mkdir()
+                Image.new("RGB", (4000, 3000), "navy").save(folder / "big.jpg")
+                app.load_folders([folder])
+                deadline = time.monotonic() + 12
+                while app.photo is None and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(0.01)
+                self.assertIsNotNone(app.photo)
+                self.assertEqual(app.current_path(), (folder / "big.jpg").resolve())
+                self.assertIsNone(app._image_future)
+            finally:
+                app.close()
+
+    def test_async_decode_failure_skips_without_modal_during_playback(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root = gallery.tk.Tk()
+            root.withdraw()
+            app = gallery.GalleryApp(root, settings_path=Path(tmp) / "settings.json")
+            try:
+                folder = Path(tmp) / "images"
+                folder.mkdir()
+                (folder / "a.jpg").write_bytes(b"corrupted")
+                Image.new("RGB", (32, 24), "green").save(folder / "b.png")
+                app.playing = True
+                with patch.object(gallery.messagebox, "showwarning") as warning:
+                    app.load_folders([folder])
+                    app.playing = True
+                    deadline = time.monotonic() + 8
+                    while app.photo is None and time.monotonic() < deadline:
+                        root.update()
+                        time.sleep(0.01)
+                    self.assertIsNotNone(app.photo)
+                    self.assertEqual(app.current_path(), (folder / "b.png").resolve())
+                    warning.assert_not_called()
+            finally:
+                app.close()
 
 
 class BuildTests(unittest.TestCase):

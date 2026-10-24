@@ -11,94 +11,21 @@ from tkinter import filedialog, messagebox
 
 from PIL import Image, ImageOps, ImageTk
 
+from gallery_core import (
+    DEFAULT_INTERVAL, MAX_FOLDERS, MAX_INTERVAL, MIN_INTERVAL,
+    build_order, format_interval, list_images, list_images_from_folders,
+    normalize_folder, normalize_folders, parse_interval_seconds,
+)
+from gallery_images import ImageProcessor
 from gallery_i18n import LANGUAGES, load_language, save_language, settings_file, translate
 from gallery_runtime import configure_tk_library_paths, format_tcl_path
 
 
 APP_TITLE = "Extended Gallery"
-IMAGE_EXTENSIONS = {
-    ".jpg",
-    ".jpeg",
-    ".png",
-    ".bmp",
-    ".gif",
-    ".webp",
-    ".tif",
-    ".tiff",
-}
-DEFAULT_INTERVAL = 3.0
-MIN_INTERVAL = 1.0
-MAX_INTERVAL = 3600.0
-MAX_FOLDERS = 5
-
-
-def list_images(folder: Path) -> list[Path]:
-    return sorted(
-        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS),
-        key=lambda p: p.name.lower(),
-    )
-
-
-def normalize_folder(folder: Path) -> Path:
-    try:
-        return folder.resolve()
-    except OSError:
-        return folder.absolute()
-
-
-def normalize_folders(folders: list[Path]) -> list[Path]:
-    selected: list[Path] = []
-    seen: set[Path] = set()
-    for folder in folders:
-        folder = normalize_folder(folder)
-        if folder not in seen:
-            selected.append(folder)
-            seen.add(folder)
-        if len(selected) == MAX_FOLDERS:
-            break
-    return selected
-
-
-def list_images_from_folders(folders: list[Path]) -> list[Path]:
-    files: list[Path] = []
-    for folder in normalize_folders(folders):
-        files.extend(list_images(folder))
-    return files
-
-
-def parse_interval_seconds(text: str) -> float:
-    try:
-        value = float(text.strip())
-    except ValueError:
-        value = DEFAULT_INTERVAL
-    return max(MIN_INTERVAL, min(MAX_INTERVAL, value))
-
-
-def format_interval(value: float) -> str:
-    return str(int(value)) if value.is_integer() else f"{value:.1f}".rstrip("0").rstrip(".")
-
-
-def build_order(
-    count: int,
-    random_mode: bool,
-    current_index: int = 0,
-    rng: random.Random | None = None,
-) -> tuple[list[int], int]:
-    if count <= 0:
-        return [], -1
-
-    current_index = max(0, min(current_index, count - 1))
-    order = list(range(count))
-    if random_mode:
-        (rng or random).shuffle(order)
-        order.remove(current_index)
-        order.insert(0, current_index)
-        return order, 0
-    return order, current_index
 
 
 class GalleryApp:
-    def __init__(self, root: tk.Tk, settings_path: Path | None = None) -> None:
+    def __init__(self, root: tk.Tk, settings_path: Path | None = None, *, background_loading: bool = True) -> None:
         self.root = root
         self.root.title(APP_TITLE)
         self.root.geometry("1100x760")
@@ -121,6 +48,17 @@ class GalleryApp:
         self.timer_id: str | None = None
         self.hide_id: str | None = None
         self.resize_id: str | None = None
+        self.background_loading = background_loading
+        self.image_processor = ImageProcessor() if background_loading else None
+        self._image_future = None
+        self._image_poll_id: str | None = None
+        self._image_path: Path | None = None
+        self._requested_size: tuple[int, int] | None = None
+        self._loaded_path: Path | None = None
+        self._loaded_size: tuple[int, int] | None = None
+        self._remaining_attempts = 0
+        self._pending_direction = 1
+        self._pending_errors: list[str] = []
 
         self.random_var = tk.BooleanVar(master=root, value=False)
         self.interval_var = tk.StringVar(master=root, value=format_interval(DEFAULT_INTERVAL))
@@ -368,6 +306,7 @@ class GalleryApp:
 
     def load_folders(self, folders: list[Path]) -> None:
         self.stop_slideshow(leave_fullscreen=False)
+        self._cancel_image_load()
         readable_folders: list[Path] = []
         files: list[Path] = []
         errors: list[str] = []
@@ -389,6 +328,12 @@ class GalleryApp:
         self.folders = readable_folders
         self.files = files
         self.failed_files.clear()
+        self._loaded_path = None
+        self._loaded_size = None
+        if self.background_loading:
+            self.original_image = None
+            self.photo = None
+            self.image_label.configure(image="", text=self._text("loading"))
         current_index = 0 if files else -1
         self.order, self.position = build_order(len(files), self.random_var.get(), current_index)
         if files:
@@ -414,6 +359,9 @@ class GalleryApp:
         return self.files[index]
 
     def show_current(self, direction: int = 1) -> None:
+        if self.background_loading:
+            self._show_current_background(direction)
+            return
         errors: list[str] = []
         # Limit retries to one pass, including when every image is unreadable.
         for _ in range(len(self.order)):
@@ -428,8 +376,13 @@ class GalleryApp:
                     self.failed_files.add(path)
                     errors.append(f"{path.name}: {exc}")
                 else:
-                    self.render_current()
-                    break
+                    try:
+                        self.render_current()
+                    except (OSError, ValueError, RuntimeError, MemoryError, tk.TclError) as exc:
+                        self.failed_files.add(path)
+                        errors.append(f"{path.name} (render): {exc}")
+                    else:
+                        break
             self.position = (self.position + direction) % len(self.order)
         else:
             self.original_image = None
@@ -440,22 +393,144 @@ class GalleryApp:
             self._cancel_timer()
         self._update_status()
         self._update_buttons()
-        if errors:
-            details = "\n".join(errors[:5])
-            if len(errors) > 5:
-                details += "\n" + self._text("more_errors", count=len(errors) - 5)
-            messagebox.showwarning(
-                self._text("skipped_title"), self._text("skipped_message", count=len(errors), details=details),
-                parent=self.root,
-            )
+        self._notify_skipped(errors)
+
+    def _notify_skipped(self, errors: list[str]) -> None:
+        # Modal warnings must never interrupt an unattended slideshow.
+        if not errors or self.playing:
+            return
+        details = "\n".join(errors[:5])
+        if len(errors) > 5:
+            details += "\n" + self._text("more_errors", count=len(errors) - 5)
+        messagebox.showwarning(
+            self._text("skipped_title"),
+            self._text("skipped_message", count=len(errors), details=details),
+            parent=self.root,
+        )
+
+    def _viewport_size(self) -> tuple[int, int]:
+        return max(1, self.image_label.winfo_width()), max(1, self.image_label.winfo_height())
+
+    def _cancel_image_load(self) -> None:
+        if self._image_poll_id is not None:
+            self.root.after_cancel(self._image_poll_id)
+            self._image_poll_id = None
+        if self._image_future is not None:
+            self._image_future.cancel()
+            self._image_future = None
+        self._image_path = None
+        self._requested_size = None
+
+    def _show_current_background(self, direction: int = 1) -> None:
+        self._cancel_image_load()
+        self._remaining_attempts = len(self.order)
+        self._pending_direction = direction
+        self._pending_errors = []
+        if self.current_path() != self._loaded_path:
+            self.original_image = None
+            self.photo = None
+            self.image_label.configure(image="", text=self._text("loading"))
+        self._request_background_image()
+
+    def _request_background_image(self) -> None:
+        while self._remaining_attempts > 0:
+            path = self.current_path()
+            if path is None:
+                break
+            if path not in self.failed_files:
+                self._image_path = path
+                self._requested_size = self._viewport_size()
+                self._image_future = self.image_processor.submit(path, self._requested_size)
+                self._image_poll_id = self.root.after(25, self._poll_background_image)
+                return
+            self.position = (self.position + self._pending_direction) % len(self.order)
+            self._remaining_attempts -= 1
+        self.original_image = None
+        self.photo = None
+        self._loaded_path = None
+        self._loaded_size = None
+        self.image_label.configure(image="", text=self._text("unreadable_images"))
+        self.playing = False
+        self._cancel_timer()
+        self._update_status()
+        self._update_buttons()
+        self._notify_skipped(self._pending_errors)
+
+    def _fail_background_image(self, stage: str, exc: Exception) -> None:
+        path = self._image_path
+        if path is not None:
+            self.failed_files.add(path)
+            self._pending_errors.append(f"{path.name} ({stage}): {exc}")
+        self._image_future = None
+        self._image_path = None
+        self._requested_size = None
+        self.position = (self.position + self._pending_direction) % len(self.order)
+        self._remaining_attempts -= 1
+        self._request_background_image()
+
+    def _poll_background_image(self) -> None:
+        self._image_poll_id = None
+        future = self._image_future
+        if future is None:
+            return
+        if not future.done():
+            self._image_poll_id = self.root.after(25, self._poll_background_image)
+            return
+        try:
+            image = future.result()
+        except Exception as exc:
+            self._fail_background_image("decode", exc)
+            return
+
+        path = self._image_path
+        size = self._requested_size
+        try:
+            photo = ImageTk.PhotoImage(image)
+            self.image_label.configure(image=photo, text="")
+        except Exception as exc:
+            self._fail_background_image("render", exc)
+            return
+
+        self.original_image = image
+        self.photo = photo
+        self._loaded_path = path
+        self._loaded_size = size
+        self._image_future = None
+        self._image_path = None
+        self._requested_size = None
+        self._update_status()
+        self._update_buttons()
+        self._notify_skipped(self._pending_errors)
+        if self.playing:
+            # Count the slideshow interval from when the photo becomes visible.
+            self._schedule_next()
 
     def queue_render(self) -> None:
         if self.resize_id:
             self.root.after_cancel(self.resize_id)
-        self.resize_id = self.root.after(60, self.render_current)
+        self.resize_id = self.root.after(60, self._render_on_resize)
+
+    def _render_on_resize(self) -> None:
+        try:
+            self.render_current()
+        except (OSError, ValueError, RuntimeError, MemoryError, tk.TclError) as exc:
+            path = self.current_path()
+            if path is not None:
+                self.failed_files.add(path)
+            self.show_current()
+            self._notify_skipped([f"{path.name} (render): {exc}"] if path else [])
 
     def render_current(self) -> None:
         self.resize_id = None
+        if self.background_loading:
+            path = self.current_path()
+            size = self._viewport_size()
+            if path is not None and (
+                (self._loaded_path != path or self._loaded_size != size)
+                and (self._image_path != path or self._requested_size != size)
+            ):
+                self.show_current()
+            return
         if self.original_image is None:
             return
 
@@ -479,7 +554,8 @@ class GalleryApp:
             return
         self.playing = True
         self.enter_fullscreen()
-        self._schedule_next()
+        if not self.background_loading or self._image_future is None:
+            self._schedule_next()
         self._update_buttons()
         self._update_status()
 
@@ -525,7 +601,7 @@ class GalleryApp:
         else:
             self.position = self.position - 1 if self.position > 0 else len(self.order) - 1
         self.show_current(direction)
-        if self.playing:
+        if self.playing and (not self.background_loading or self._image_future is None):
             self._schedule_next()
 
     def toggle_random(self) -> None:
@@ -672,6 +748,9 @@ class GalleryApp:
             self.root.after_cancel(self.hide_id)
         if self.resize_id:
             self.root.after_cancel(self.resize_id)
+        self._cancel_image_load()
+        if self.image_processor is not None:
+            self.image_processor.close()
         self.root.destroy()
 
 
