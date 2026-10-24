@@ -369,6 +369,54 @@ class GalleryTests(unittest.TestCase):
         self.assertIsNone(self.app.timer_id)
 
 
+class AsyncGalleryTests(unittest.TestCase):
+    def test_async_load_is_polled_on_tk_thread(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root = gallery.tk.Tk()
+            root.withdraw()
+            app = gallery.GalleryApp(root, settings_path=Path(tmp) / "settings.json")
+            try:
+                folder = Path(tmp) / "images"
+                folder.mkdir()
+                Image.new("RGB", (4000, 3000), "navy").save(folder / "big.jpg")
+                app.load_folders([folder])
+                deadline = time.monotonic() + 12
+                while app.photo is None and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(0.01)
+                self.assertIsNotNone(app.photo)
+                self.assertEqual(app.current_path(), folder / "big.jpg")
+                self.assertIsNone(app._image_future)
+            finally:
+                app.close()
+
+    def test_async_decode_failure_skips_without_modal_during_playback(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root = gallery.tk.Tk()
+            root.withdraw()
+            app = gallery.GalleryApp(root, settings_path=Path(tmp) / "settings.json")
+            try:
+                folder = Path(tmp) / "images"
+                folder.mkdir()
+                (folder / "a.jpg").write_bytes(b"corrupted")
+                Image.new("RGB", (32, 24), "green").save(folder / "b.png")
+                app.playing = True
+                with patch.object(gallery.messagebox, "showwarning") as warning:
+                    app.load_folders([folder])
+                    app.playing = True
+                    deadline = time.monotonic() + 8
+                    while app.photo is None and time.monotonic() < deadline:
+                        root.update()
+                        time.sleep(0.01)
+                    self.assertIsNotNone(app.photo)
+                    self.assertEqual(app.current_path(), folder / "b.png")
+                    warning.assert_not_called()
+            finally:
+                app.close()
+
+
 class BuildTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
