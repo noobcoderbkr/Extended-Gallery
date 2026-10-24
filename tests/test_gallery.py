@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from PIL import Image
+from gallery_core import parse_interval_seconds
 
 import gallery_app as gallery
 from gallery_checks import wait_for_toolbar, wait_for_ui
@@ -17,6 +18,13 @@ from scripts import build_exe
 
 
 class FolderTests(unittest.TestCase):
+    def test_interval_rejects_nonfinite_values(self):
+        self.assertEqual(parse_interval_seconds("nan"), gallery.DEFAULT_INTERVAL)
+        self.assertEqual(parse_interval_seconds("inf"), gallery.DEFAULT_INTERVAL)
+        self.assertEqual(parse_interval_seconds("-inf"), gallery.DEFAULT_INTERVAL)
+        self.assertEqual(parse_interval_seconds("1.24"), 1.2)
+        self.assertEqual(parse_interval_seconds("1.26"), 1.3)
+
     def test_deduplicate_before_applying_limit(self):
         folders = [Path(tempfile.gettempdir()) / f"gallery-{index}" for index in range(6)]
         expected = [folder.resolve() for folder in folders[:5]]
@@ -141,7 +149,7 @@ class GalleryTests(unittest.TestCase):
         self.root = gallery.tk.Tk()
         self.root.withdraw()
         self.root.attributes("-alpha", 0.0)
-        self.app = gallery.GalleryApp(self.root, settings_path=self.base / "settings.json")
+        self.app = gallery.GalleryApp(self.root, settings_path=self.base / "settings.json", background_loading=False)
         self.callback_errors = []
         self.root.report_callback_exception = lambda *error: self.callback_errors.append(error)
         self.addCleanup(self.app.close)
@@ -323,6 +331,21 @@ class GalleryTests(unittest.TestCase):
         pending = self.root.tk.call("after", "info")
         self.assertNotIn(timer, pending)
         self.assertIn(self.app.hide_id, pending)
+
+    def test_render_exception_skips_file(self):
+        folder = self.folder("render", names=("a.png", "b.png"))
+        with patch.object(self.app, "render_current", side_effect=[gallery.tk.TclError("render failed"), None]):
+            self.app.load_folders([folder])
+        self.assertEqual(self.app.current_path().name, "b.png")
+        self.assertIn(folder / "a.png", self.app.failed_files)
+
+    def test_playback_errors_do_not_open_modal_warning(self):
+        folder = self.folder("playback-errors", names=("a.png",))
+        (folder / "b.jpg").write_bytes(b"not an image")
+        self.app.load_folders([folder])
+        self.app.playing = True
+        self.app.next_image()
+        self.warning.assert_not_called()
 
     def test_random_cycles_and_timer_replacement(self):
         self.app.load_folders([self.folder(str(index)) for index in range(5)])
