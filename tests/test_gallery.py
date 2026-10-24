@@ -386,7 +386,7 @@ class AsyncGalleryTests(unittest.TestCase):
                     root.update()
                     time.sleep(0.01)
                 self.assertIsNotNone(app.photo)
-                self.assertEqual(app.current_path(), folder / "big.jpg")
+                self.assertEqual(app.current_path(), (folder / "big.jpg").resolve())
                 self.assertIsNone(app._image_future)
             finally:
                 app.close()
@@ -411,7 +411,7 @@ class AsyncGalleryTests(unittest.TestCase):
                         root.update()
                         time.sleep(0.01)
                     self.assertIsNotNone(app.photo)
-                    self.assertEqual(app.current_path(), folder / "b.png")
+                    self.assertEqual(app.current_path(), (folder / "b.png").resolve())
                     warning.assert_not_called()
             finally:
                 app.close()
