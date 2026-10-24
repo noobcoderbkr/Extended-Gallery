@@ -600,7 +600,7 @@ class GalleryApp:
         else:
             self.position = self.position - 1 if self.position > 0 else len(self.order) - 1
         self.show_current(direction)
-        if self.playing and not self.background_loading:
+        if self.playing and (not self.background_loading or self._image_future is None):
             self._schedule_next()
 
     def toggle_random(self) -> None:
