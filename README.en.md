@@ -56,6 +56,7 @@ The application focuses on reading and displaying images. It does not create a p
 |-- gallery_i18n.py
 |-- gallery_runtime.py
 |-- GITHUB_UPLOAD_COMMANDS.md
+|-- LICENSE
 |-- README.md
 |-- README.en.md
 |-- requirements-build.txt
@@ -140,7 +141,7 @@ scripts\build_exe.bat
 
 Both commands use the shared build script, `scripts/build_exe.py`. It installs the dependencies in `requirements-build.txt`, checks that the GUI can start, and builds the executable. It then runs the self-test and GUI smoke test against the built executable. A failure at any stage returns a nonzero exit code.
 
-The output is `dist\GallerySlideshow.exe`. The executable keeps its original filename for compatibility, while the application title is Extended Gallery. Build outputs are excluded from Git by `.gitignore` and can be distributed through GitHub Releases or Actions artifacts.
+The output is `dist\GallerySlideshow.exe`. The executable keeps its original filename for compatibility, while the application title is Extended Gallery. Build outputs are excluded from Git by `.gitignore`. The copyright holder may distribute them through GitHub Releases or Actions artifacts; redistribution by others requires the copyright holder's prior written permission under the [LICENSE](LICENSE).
 
 To specify Python and use build dependencies that are already installed:
 
@@ -180,3 +181,16 @@ GitHub Actions runs the regression tests, self-test, optimized diagnostics, and 
 ## Upload to GitHub
 
 Repository creation settings, upload commands, and troubleshooting are documented in the [GitHub upload guide (Korean)](GITHUB_UPLOAD_COMMANDS.md).
+
+## License
+
+Copyright © 2026 noobcoderbkr.
+
+This project is licensed under the [Extended-Gallery Non-Commercial, No-Redistribution License](LICENSE).
+
+- Only non-commercial use and private modification are permitted.
+- Commercial use requires the copyright holder's prior written permission.
+- Redistribution of the original or modified software, in whole or in part, in source code or executable form, requires the copyright holder's prior written permission.
+- The original author's copyright notice and license must be retained.
+
+Rights under GitHub's Terms of Service, including viewing and forking, and rights that cannot be restricted under applicable law remain unaffected. Third-party components remain subject to their respective licenses. See [LICENSE](LICENSE) for the full terms.

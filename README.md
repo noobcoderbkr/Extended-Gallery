@@ -54,6 +54,7 @@ Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그
 ├── gallery_i18n.py
 ├── gallery_runtime.py
 ├── GITHUB_UPLOAD_COMMANDS.md
+├── LICENSE
 ├── README.md
 ├── README.en.md
 ├── requirements-build.txt
@@ -136,7 +137,7 @@ scripts\build_exe.bat
 
 두 명령은 공통 빌드 스크립트 `scripts/build_exe.py`를 실행합니다. 이 스크립트는 `requirements-build.txt`의 빌드 의존성을 설치하고, GUI 환경을 확인한 다음 EXE를 생성합니다. 완성된 EXE에서도 자체 테스트와 GUI 테스트를 실행하며, 어느 단계든 실패하면 실패 코드로 종료합니다.
 
-완성된 실행 파일은 기존 파일명과의 호환성을 위해 `dist\GallerySlideshow.exe`로 생성됩니다. 앱에 표시되는 이름은 Extended Gallery입니다. 빌드 결과물은 GitHub Releases나 Actions artifact로 배포할 수 있으며, `.gitignore`에서 제외됩니다.
+완성된 실행 파일은 기존 파일명과의 호환성을 위해 `dist\GallerySlideshow.exe`로 생성됩니다. 앱에 표시되는 이름은 Extended Gallery입니다. 빌드 결과물은 `.gitignore`에서 제외됩니다. 저작권자는 GitHub Releases나 Actions artifact로 배포할 수 있으며, 다른 사용자의 재배포에는 [LICENSE](LICENSE)에 따라 저작권자의 사전 서면 허가가 필요합니다.
 
 Python 경로를 지정하거나 이미 설치된 빌드 도구를 사용하려면 다음과 같이 실행합니다.
 
@@ -176,3 +177,16 @@ GitHub Actions는 push와 pull request에서 회귀 테스트, 자체 테스트,
 ## GitHub에 올리기
 
 저장소 생성 설정, 현재 프로젝트의 업로드 명령, 오류 확인 방법은 [GitHub 업로드 안내](GITHUB_UPLOAD_COMMANDS.md)에 정리되어 있습니다.
+
+## 라이선스
+
+Copyright © 2026 noobcoderbkr.
+
+이 프로젝트에는 [Extended-Gallery Non-Commercial, No-Redistribution License](LICENSE)가 적용됩니다.
+
+- 비상업적 사용과 개인적인 수정만 허용합니다.
+- 상업적 사용에는 저작권자의 사전 서면 허가가 필요합니다.
+- 원본과 수정본 모두 소스 코드·실행 파일의 전체 또는 일부를 재배포하려면 저작권자의 사전 서면 허가가 필요합니다.
+- 원저작자의 저작권 표시와 라이선스 내용을 유지해야 합니다.
+
+GitHub 약관에 따른 열람·fork 권한과 관련 법률상 제한할 수 없는 권리는 유지됩니다. 타사 구성요소에는 각각의 라이선스가 적용됩니다. 정확한 허용 범위와 조건은 영문 [LICENSE](LICENSE)를 확인하세요.
