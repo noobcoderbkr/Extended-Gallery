@@ -75,7 +75,7 @@ class LanguageUITests(unittest.TestCase):
         self.root.withdraw()
         self.root.attributes("-alpha", 0.0)
         self.root.report_callback_exception = lambda *error: self.callback_errors.append(error)
-        self.app = gallery.GalleryApp(self.root, settings_path=self.settings_path)
+        self.app = gallery.GalleryApp(self.root, settings_path=self.settings_path, background_loading=False)
         self.root.update_idletasks()
         self.root.update()
 
