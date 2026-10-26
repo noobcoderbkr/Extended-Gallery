@@ -2,11 +2,28 @@
 
 [Korean](README.md) | **English**
 
-A lightweight photo gallery and slideshow application built with Python, Tkinter, and Pillow. Select up to five folders and view their photos together in a single session.
+A photo gallery and slideshow application with a Flutter main UI and a bundled Python/Pillow image engine. Select up to five folders and view their photos together. The original Tkinter version is also preserved.
 
 Switch between Korean and English using the `Language` menu at the top of the window. Your choice is saved for the next launch.
 
-## Why This Project Exists
+## Flutter + Python Version (Windows)
+
+The Flutter application owns the UI and slideshow while a bundled local Python
+engine runs the existing Pillow image-processing code. Extract the full release
+ZIP and run `ExtendedGallery.exe`; end users do not need Python installed.
+
+Building requires Flutter 3.47.8, Python 3.13 x64 and Visual Studio's C++ tools.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe scripts\build_flutter.py
+```
+
+Output: `dist_flutter/Extended-Gallery-Flutter-Windows-x64.zip`.
+The original Tkinter version remains available using the instructions below.
+See [architecture and development](docs/FLUTTER_PYTHON.md).
+
+## Why the Original Python Version Exists
 
 Extended Gallery was created to make it easier to enjoy photos stored in different locations without setting up a full photo management application. When photos are organized by date, event, or project, browsing one folder at a time means repeatedly stopping to open another folder. This application brings images from up to five folders into one viewing list so that you can browse them continuously.
 
@@ -51,6 +68,9 @@ The application focuses on reading and displaying images. It does not create a p
 |   `-- test_language.py
 |-- .gitattributes
 |-- .gitignore
+|-- flutter_app/
+|-- python_worker/
+|-- docs/FLUTTER_PYTHON.md
 |-- gallery_app.py
 |-- gallery_checks.py
 |-- gallery_i18n.py
@@ -63,7 +83,7 @@ The application focuses on reading and displaying images. It does not create a p
 `-- requirements.txt
 ```
 
-## Run from Source
+## Run from Source (Original Python Version)
 
 Python 3.10 or later with Tkinter is required. Windows is the primary target platform.
 
@@ -125,7 +145,7 @@ Folders that cannot be read are reported and skipped. If none of the selected fo
 
 When the interval input has focus, arrow and character keys edit the input instead of triggering application shortcuts. Press Enter to apply the value.
 
-## Build the Windows Executable
+## Build the Windows Executable (Original Python Version)
 
 PowerShell:
 

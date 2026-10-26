@@ -2,9 +2,26 @@
 
 **한국어** | [English](README.en.md)
 
-Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그램입니다. 사진 폴더를 최대 5개까지 선택해서 여러 폴더의 이미지를 한 번에 볼 수 있습니다.
+Flutter 메인 화면과 Python/Pillow 이미지 엔진으로 구성한 사진 갤러리/슬라이드쇼 프로그램입니다. 사진 폴더를 최대 5개까지 선택해 함께 감상할 수 있으며, 기존 Tkinter 버전도 유지합니다.
 
-## 개발 목적
+## Flutter + Python 버전 (Windows)
+
+Flutter가 화면과 슬라이드쇼를 담당하고, 앱에 함께 포함된 Python 엔진이 기존
+Pillow 이미지 처리 코드를 실행하는 버전을 추가했습니다. Python 별도 설치 없이
+배포 ZIP 전체를 압축 해제한 뒤 `ExtendedGallery.exe`를 실행할 수 있습니다.
+
+개발·빌드에는 Flutter 3.47.8, Python 3.13 x64, Visual Studio C++ 도구가 필요합니다.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe scripts\build_flutter.py
+```
+
+결과물은 `dist_flutter/Extended-Gallery-Flutter-Windows-x64.zip`입니다.
+기존 Tkinter 버전도 아래 안내대로 사용할 수 있습니다.
+[구조·개발·Python 연산 추가 방법](docs/FLUTTER_PYTHON.md)을 참고하세요.
+
+## 기존 Python 버전의 개발 목적
 
 이 프로그램은 여러 위치에 나뉘어 저장된 사진을 복잡한 사진 관리 프로그램 없이 빠르게 감상하기 위해 만들었습니다. 일반 이미지 뷰어는 보통 한 폴더를 기준으로 사진을 보여주기 때문에, 날짜별·행사별·작업별로 폴더가 나뉘어 있으면 폴더를 계속 바꿔 열어야 합니다. Extended Gallery는 최대 5개의 폴더를 선택해 여러 폴더의 이미지를 하나의 목록처럼 이어서 볼 수 있도록 하는 데 목적이 있습니다.
 
@@ -49,6 +66,9 @@ Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그
 │   └── test_language.py
 ├── .gitattributes
 ├── .gitignore
+├── flutter_app/
+├── python_worker/
+├── docs/FLUTTER_PYTHON.md
 ├── gallery_app.py
 ├── gallery_checks.py
 ├── gallery_i18n.py
@@ -61,7 +81,7 @@ Tkinter와 Pillow로 만든 가벼운 사진 갤러리/슬라이드쇼 프로그
 └── requirements.txt
 ```
 
-## 실행 방법
+## 실행 방법 (기존 Python 버전)
 
 Python 3.10 이상이 필요합니다.
 
@@ -121,7 +141,7 @@ python gallery_app.py "C:\Photos\Travel" "D:\Photos\Family"
 
 시간 입력란에 커서가 있을 때는 방향키와 문자 키를 입력 편집에 사용합니다. Enter로 입력값을 적용할 수 있습니다.
 
-## EXE 빌드
+## EXE 빌드 (기존 Python 버전)
 
 PowerShell:
 
