@@ -25,6 +25,8 @@ def render(size: int, *, tile: bool = True, white: bool = False) -> Image.Image:
     rect((10.5, 10.5, 42.5, 42.5), 6, outline=foreground, width=3)
     rect((21, 21, 54, 54), 6.5, fill=background)
     rect((21.5, 21.5, 53.5, 53.5), 6, outline=foreground, width=3)
+    rect((30.5, 36, 44.5, 39), 1.5, fill=foreground)
+    rect((36, 30.5, 39, 44.5), 1.5, fill=foreground)
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -39,6 +41,7 @@ def main():
   <rect x="12" y="12" width="29" height="29" rx="4.5" fill="none" stroke="#FAF9F7" stroke-width="3"/>
   <rect x="21" y="21" width="33" height="33" rx="6.5" fill="#252527"/>
   <rect x="23" y="23" width="29" height="29" rx="4.5" fill="none" stroke="#FAF9F7" stroke-width="3"/>
+  <path d="M32 37.5h11M37.5 32v11" fill="none" stroke="#FAF9F7" stroke-width="3" stroke-linecap="round"/>
 </svg>
 ''', encoding='utf-8')
     (DEST / 'mark.svg').write_text('''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
@@ -47,6 +50,7 @@ def main():
   <g fill="none" stroke="#252527" stroke-width="3">
     <rect x="12" y="12" width="29" height="29" rx="4.5" mask="url(#front)"/>
     <rect x="23" y="23" width="29" height="29" rx="4.5"/>
+    <path d="M32 37.5h11M37.5 32v11" stroke-linecap="round"/>
   </g>
 </svg>
 ''', encoding='utf-8')

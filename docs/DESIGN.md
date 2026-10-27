@@ -29,6 +29,7 @@ References:
 
 Two square photographic frames share the same proportions and move diagonally.
 The second frame extends beyond the first: several folders, one continuous gallery.
+The centered plus in the front frame represents adding folders and extending the gallery.
 Rounded inside corners keep the mark legible in small Windows icons. The logo uses
 one foreground color and works without a gradient, a mountain pictogram or a font.
 

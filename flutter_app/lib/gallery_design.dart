@@ -170,6 +170,9 @@ class _FramePainter extends CustomPainter {
     );
     canvas.drawRRect(front.inflate(2), Paint()..color = fill);
     canvas.drawRRect(front, stroke);
+    stroke.strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(32, 37.5), const Offset(43, 37.5), stroke);
+    canvas.drawLine(const Offset(37.5, 32), const Offset(37.5, 43), stroke);
   }
 
   @override
