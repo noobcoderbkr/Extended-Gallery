@@ -1,196 +1,112 @@
 # Extended Gallery
 
-[Korean](README.md) | **English**
+<img src="https://raw.githubusercontent.com/noobcoderbkr/Extended-Gallery/30a48911b178099e452bf700dd00bad610607cd6/flutter_app/assets/brand/logo.png" width="64" height="64" alt="Extended Gallery logo">
 
-A lightweight photo gallery and slideshow application built with Python, Tkinter, and Pillow. Select up to five folders and view their photos together in a single session.
+[한국어](README.md) | **English**
 
-Switch between Korean and English using the `Language` menu at the top of the window. Your choice is saved for the next launch.
+A Windows photo viewer that brings photos from multiple folders into one slideshow.
 
-## Why This Project Exists
+**[Download the Windows EXE](https://github.com/noobcoderbkr/Extended-Gallery/releases/latest/download/ExtendedGallery.exe)** · [Release notes](https://github.com/noobcoderbkr/Extended-Gallery/releases/latest)
 
-Extended Gallery was created to make it easier to enjoy photos stored in different locations without setting up a full photo management application. When photos are organized by date, event, or project, browsing one folder at a time means repeatedly stopping to open another folder. This application brings images from up to five folders into one viewing list so that you can browse them continuously.
+## Download and Run
 
-It was designed for situations such as:
+1. Download `ExtendedGallery.exe` using the link above.
+2. Run the downloaded EXE.
 
-- Viewing travel, event, or photography collections spread across multiple folders.
-- Reviewing a collection before organizing or selecting photos.
-- Running an automatic slideshow for a presentation, exhibition, or personal viewing.
-- Opening a single Windows executable when a more extensive photo management application is unnecessary.
-
-The application focuses on reading and displaying images. It does not create a photo database or move or modify the original files. You can browse, advance through, and shuffle the selected photos while leaving your folder organization intact.
+Windows x64 is required. No Python installation, ZIP extraction, or separate `backend`/`data` folders are needed. Bundled components are extracted to a temporary directory at launch and removed after the app exits. The executable is not digitally signed.
 
 ## Features
 
-- Select up to five photo folders.
-- View JPG, PNG, BMP, GIF, WEBP, and TIFF images.
-- Move to the previous or next image.
-- Start, pause, and stop a slideshow.
-- Set the slideshow interval in seconds.
-- Switch between sequential and random playback.
-- Enter fullscreen automatically when a slideshow starts.
-- Hide the toolbar and status bar automatically in fullscreen.
-- Build a single-file Windows executable.
-- Skip unreadable images and report folder access errors.
-- Wrap toolbar controls to fit the window width.
-- Switch between Korean and English without restarting, and remember the selected language.
+- Open up to five photo folders from different locations
+- JPG/JPEG, PNG, BMP, GIF, WEBP, and TIF/TIFF support
+- Previous/next navigation, automatic slideshows, pause, and shuffle
+- Adjustable display intervals from 1 to 3,600 seconds
+- Fullscreen viewing with automatically hidden controls
+- Korean/English language selection, remembered between launches
+- JPEG EXIF orientation correction, TIFF first-page display, and skipping unreadable images
 
-## Project Structure
+Original photos are not moved or modified. Subfolders are not scanned automatically. Only the first frame of a GIF or the first page of a multipage TIFF is shown.
 
-```text
-.
-|-- .github/
-|   `-- workflows/
-|       `-- ci.yml
-|-- scripts/
-|   |-- build_exe.bat
-|   |-- build_exe.ps1
-|   |-- build_exe.py
-|   `-- run_app.bat
-|-- tests/
-|   |-- test_gallery.py
-|   `-- test_language.py
-|-- .gitattributes
-|-- .gitignore
-|-- gallery_app.py
-|-- gallery_checks.py
-|-- gallery_i18n.py
-|-- gallery_runtime.py
-|-- GITHUB_UPLOAD_COMMANDS.md
-|-- LICENSE
-|-- README.md
-|-- README.en.md
-|-- requirements-build.txt
-`-- requirements.txt
+## Usage
+
+1. Click **Open folders** or press `O`.
+2. Select a photo folder. Choose **Add folder** to add another location.
+3. Click **Open selection** when you are done.
+4. Use the play button or `Space` to start the slideshow. Playback starts in fullscreen.
+
+Photos are combined in folder-selection order and sorted by filename within each folder. Move the mouse or press `Tab` to reveal hidden fullscreen controls.
+
+### Language and License Menu
+
+Open **More (⋯)** in the upper-right corner and choose `한국어` or `English`. The current photo and playback state are preserved. Your choice is saved to `%APPDATA%\ExtendedGallery\settings.json`.
+
+Choose **About & licenses** in the same menu for the project license and third-party notices. Some text in the Windows folder picker follows your operating system's display language.
+
+### Keyboard Shortcuts
+
+| Action | Key |
+| --- | --- |
+| Open folders | `O` |
+| Play / pause | `Space` |
+| Stop playback | `S` |
+| Previous / next photo | `←` / `→` |
+| Toggle shuffle | `R` |
+| Toggle fullscreen | `F` |
+| Exit fullscreen | `Esc` |
+| Increase / decrease interval | `+` / `-` |
+| Reveal hidden fullscreen controls | `Tab` |
+| Quit | `Q` |
+
+When the interval field has focus, arrow and character keys edit the input. Press `Enter` to apply the value.
+
+## Source and Developer Builds
+
+The release app uses a Flutter/Dart UI with a local Python/Pillow image engine. Its source is currently on the **[feature/flutter-python-desktop branch](https://github.com/noobcoderbkr/Extended-Gallery/tree/feature/flutter-python-desktop)**. The `gallery_app.py` on `main` is the original Tkinter version.
+
+Building requires Windows x64, Flutter **3.47.8**, CPython **3.13 x64**, and Visual Studio's **Desktop development with C++** tools. Run these commands in a development environment where Flutter is available:
+
+```powershell
+git clone --branch feature/flutter-python-desktop --single-branch https://github.com/noobcoderbkr/Extended-Gallery.git
+cd Extended-Gallery
+python -m venv .venv
+.\.venv\Scripts\python.exe scripts\build_flutter.py
+.\.venv\Scripts\python.exe scripts\build_single_exe.py
 ```
 
-## Run from Source
+The final standalone file is `dist_single/ExtendedGallery.exe`. The ZIP in `dist_flutter/` is an intermediate bundle used to create it. The first build script runs Python regression tests, Flutter analysis/tests, and real application diagnostics. The second verifies standalone execution and temporary-file cleanup.
 
-Python 3.10 or later with Tkinter is required. Windows is the primary target platform.
+- [Flutter/Python architecture and development](https://github.com/noobcoderbkr/Extended-Gallery/blob/feature/flutter-python-desktop/docs/FLUTTER_PYTHON.md)
+- [Design notes and original logo assets](https://github.com/noobcoderbkr/Extended-Gallery/blob/feature/flutter-python-desktop/docs/DESIGN.md)
 
-Run these commands from the project directory:
+<details>
+<summary>Run and build the original Python/Tkinter version</summary>
+
+Python 3.10 or later with Tkinter is required. Run from its source directory:
 
 ```powershell
 python -m pip install -r requirements.txt
 python gallery_app.py
 ```
 
-On Windows, you can also use the batch launcher:
-
-```bat
-scripts\run_app.bat
-```
-
-To choose a specific Python executable, set `PYTHON_EXE` in Command Prompt:
-
-```bat
-set PYTHON_EXE=C:\Path\To\python.exe
-scripts\run_app.bat
-```
-
-## Change Language
-
-Open the `Language` menu at the top of the window and choose `한국어` (Korean) or `English`. Buttons, status text, empty-state messages, and application dialog titles and messages update immediately. Your current photo, playback order, interval, and playback state are preserved.
-
-Korean is the default language. On Windows, your choice is stored in `%APPDATA%\ExtendedGallery\settings.json` and restored on the next launch. Operating-system controls, such as buttons in the folder picker, and system error details may follow your Windows display language.
-
-## Usage
-
-1. Press `O` to open the folder selection dialog.
-2. Select the first photo folder.
-3. Choose Yes when asked whether to add another folder, or No to finish selecting.
-4. The application combines images from the selected folders. You can select up to five folders.
-
-You can also pass folders on the command line. Duplicate folders are included only once, and the first five distinct folders are used.
+Build the original Windows executable:
 
 ```powershell
-python gallery_app.py "C:\Photos\Travel" "D:\Photos\Family"
+python scripts/build_exe.py
 ```
 
-Images are grouped in folder selection order and sorted by filename within each folder. Subfolders are not scanned automatically. Only the first frame of a GIF or the first page of a multipage TIFF is displayed.
+The original version produces `dist/GallerySlideshow.exe`, distinct from the Flutter standalone `ExtendedGallery.exe`. Its language selection is in the top-level `Language` menu.
 
-Folders that cannot be read are reported and skipped. If none of the selected folders can be read, the existing photo list is kept. Unreadable images are skipped for the current list, and playback stops if no readable images remain. Reopen the folders to retry files after repairing them.
-
-## Keyboard Shortcuts
-
-| Action | Key |
-| --- | --- |
-| Open folders | `O` |
-| Start / pause | `Space` |
-| Stop | `S` |
-| Previous / next image | `Left`, `Right` |
-| Toggle random playback | `R` |
-| Toggle fullscreen / exit fullscreen | `F` / `Esc` |
-| Adjust the slideshow interval | `+`, `-` |
-| Close the application | `Q` |
-
-When the interval input has focus, arrow and character keys edit the input instead of triggering application shortcuts. Press Enter to apply the value.
-
-## Build the Windows Executable
-
-PowerShell:
-
-```powershell
-.\scripts\build_exe.ps1
-```
-
-Command Prompt:
-
-```bat
-scripts\build_exe.bat
-```
-
-Both commands use the shared build script, `scripts/build_exe.py`. It installs the dependencies in `requirements-build.txt`, checks that the GUI can start, and builds the executable. It then runs the self-test and GUI smoke test against the built executable. A failure at any stage returns a nonzero exit code.
-
-The output is `dist\GallerySlideshow.exe`. The executable keeps its original filename for compatibility, while the application title is Extended Gallery. Build outputs are excluded from Git by `.gitignore`. The copyright holder may distribute them through GitHub Releases or Actions artifacts; redistribution by others requires the copyright holder's prior written permission under the [LICENSE](LICENSE).
-
-To specify Python and use build dependencies that are already installed:
-
-```powershell
-.\scripts\build_exe.ps1 -PythonExe "C:\Path\To\python.exe" -SkipInstall
-```
-
-## Tests
-
-Run the regression tests for error handling, folder selection, keyboard input, toolbar layout, and build failures:
-
-```powershell
-python -m unittest discover -s tests -v
-```
-
-Run the self-test without opening a GUI:
-
-```powershell
-python gallery_app.py --self-test
-```
-
-Run the GUI smoke test:
-
-```powershell
-python gallery_app.py --smoke-test-gui
-```
-
-The diagnostics in `gallery_checks.py` use explicit condition checks so they remain active in optimized executables. Diagnostic results can also be written to a JSON file, including when using the windowed executable.
-
-```powershell
-python -OO gallery_app.py --self-test
-python gallery_app.py --smoke-test-gui --test-report "$env:TEMP\gallery-gui-result.json"
-```
-
-GitHub Actions runs the regression tests, self-test, optimized diagnostics, and GUI smoke test on pushes and pull requests. Running the CI workflow manually also builds and verifies the Windows executable, then makes it available as an artifact.
-
-## Upload to GitHub
-
-Repository creation settings, upload commands, and troubleshooting are documented in the [GitHub upload guide (Korean)](GITHUB_UPLOAD_COMMANDS.md).
+</details>
 
 ## License
 
 Copyright © 2026 noobcoderbkr.
 
-This project is licensed under the [Extended-Gallery Non-Commercial, No-Redistribution License](LICENSE).
+This project uses the [Extended-Gallery Non-Commercial, No-Redistribution License](LICENSE).
 
-- Only non-commercial use and private modification are permitted.
+- Non-commercial use and private modification are permitted.
 - Commercial use requires the copyright holder's prior written permission.
-- Redistribution of the original or modified software, in whole or in part, in source code or executable form, requires the copyright holder's prior written permission.
+- Redistribution of original or modified copies, in whole or in part, in source or executable form, requires prior written permission.
 - The original author's copyright notice and license must be retained.
 
-Rights under GitHub's Terms of Service, including viewing and forking, and rights that cannot be restricted under applicable law remain unaffected. Third-party components remain subject to their respective licenses. See [LICENSE](LICENSE) for the full terms.
+Rights under GitHub's Terms of Service, including viewing and forking, and rights that cannot be restricted under applicable law remain unaffected. Third-party components retain their own licenses. See [LICENSE](LICENSE) for the full terms.
