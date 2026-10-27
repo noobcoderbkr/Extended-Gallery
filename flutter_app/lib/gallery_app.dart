@@ -132,6 +132,9 @@ class _GalleryHomeState extends State<GalleryHome> {
         throw StateError('Bundled Python image rendering failed');
       }
       await WidgetsBinding.instance.endOfFrame;
+      if (!await widget.bridge.windowIconReady()) {
+        throw StateError('The native window icon is not the project logo');
+      }
       final path = c.current!.path;
       c.setInterval(3600);
       c.toggleShuffle();
@@ -152,6 +155,7 @@ class _GalleryHomeState extends State<GalleryHome> {
         'image_bytes': c.image!.length,
         'language_switch': true,
         'fullscreen': true,
+        'window_icon': true,
       });
     } catch (error) {
       code = 1;

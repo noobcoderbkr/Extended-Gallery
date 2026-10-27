@@ -5,6 +5,7 @@
 #include <shobjidl.h>
 #include <string>
 #include "utils.h"
+#include "resource.h"
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -33,6 +34,16 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    // Set both window icon sizes explicitly instead of relying on a class fallback.
+    const UINT dpi = GetDpiForWindow(GetHandle());
+    HINSTANCE instance = GetModuleHandle(nullptr);
+    for (const auto size : {ICON_SMALL, ICON_BIG}) {
+      const int cx = GetSystemMetricsForDpi(size == ICON_SMALL ? SM_CXSMICON : SM_CXICON, dpi);
+      const int cy = GetSystemMetricsForDpi(size == ICON_SMALL ? SM_CYSMICON : SM_CYICON, dpi);
+      HICON icon = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP_ICON),
+          IMAGE_ICON, cx, cy, LR_SHARED));
+      if (icon) SendMessageW(GetHandle(), WM_SETICON, size, reinterpret_cast<LPARAM>(icon));
+    }
     this->Show();
   });
 
@@ -121,6 +132,20 @@ void FlutterWindow::SetupWindowChannel() {
       flutter_controller_->engine()->messenger(), "extended_gallery/window",
       &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "windowIconReady") {
+      const UINT dpi = GetDpiForWindow(GetHandle());
+      bool ready = true;
+      for (const auto size : {ICON_SMALL, ICON_BIG}) {
+        const int cx = GetSystemMetricsForDpi(size == ICON_SMALL ? SM_CXSMICON : SM_CXICON, dpi);
+        const int cy = GetSystemMetricsForDpi(size == ICON_SMALL ? SM_CYSMICON : SM_CYICON, dpi);
+        HICON expected = static_cast<HICON>(LoadImageW(GetModuleHandle(nullptr),
+            MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, cx, cy, LR_SHARED));
+        ready = ready && expected && reinterpret_cast<HICON>(SendMessageW(
+            GetHandle(), WM_GETICON, size, 0)) == expected;
+      }
+      result->Success(EncodableValue(ready));
+      return;
+    }
     if (call.method_name() == "setFullscreen") {
       const auto* value = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
       if (!value) { result->Error("argument", "Expected a boolean"); return; }

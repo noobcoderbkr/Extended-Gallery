@@ -19,4 +19,6 @@ class WindowBridge {
   Future<void> setFullscreen(bool value) =>
       _channel.invokeMethod('setFullscreen', value);
   Future<void> destroy() => _channel.invokeMethod('destroy');
+  Future<bool> windowIconReady() async =>
+      await _channel.invokeMethod<bool>('windowIconReady') ?? false;
 }

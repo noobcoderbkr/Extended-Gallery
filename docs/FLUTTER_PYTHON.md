@@ -64,6 +64,16 @@ flutter run -d windows --dart-define=GALLERY_PYTHON=C:/path/to/python.exe --dart
 
 Release builds only use the bundled `backend/gallery_worker.exe` beside the app.
 
+### Standalone EXE packaging
+
+After the Flutter distribution has been built and validated, run
+`python scripts/build_single_exe.py`. The resulting `dist_single/ExtendedGallery.exe`
+contains the entire application and needs no adjacent data folders or Python install.
+It extracts the bundled application to a private temporary directory, waits for the
+Flutter app to exit, and removes that directory. First startup may take longer than
+the unpacked ZIP version. The build checks the single-file launcher, the real Python
+engine, the native window's large/small project icons, and temporary-file cleanup.
+
 ## Adding existing Python or future AI/data operations
 
 Implement a named Python function or module and register a specific operation in
