@@ -18,6 +18,8 @@ def main() -> None:
     info = json.loads((ROOT / 'dist_flutter/validation.json').read_text(encoding='utf-8'))
     if info['bundled_gui_check'].get('window_icon') is not True:
         raise RuntimeError('Build and validate the corrected Windows app first')
+    if info['bundled_gui_check'].get('startup_animation') is not True:
+        raise RuntimeError('Build and validate the startup animation first')
     import importlib.metadata
     if importlib.metadata.version('PyInstaller') != '6.22.3':
         raise RuntimeError('Use the pinned PyInstaller 6.22.3')
@@ -52,11 +54,12 @@ def main() -> None:
         subprocess.run([str(executable), '--smoke-test-gui', '--test-report', str(report), str(photos)],
             cwd=checks, env=env, check=True, timeout=120)
         result = json.loads(report.read_text(encoding='utf-8'))
-        if result.get('status') != 'ok' or result.get('window_icon') is not True:
+        if result.get('status') != 'ok' or result.get('window_icon') is not True or result.get('startup_animation') is not True:
             raise RuntimeError('Single EXE application check failed')
         if set(Path(tempfile.gettempdir()).glob('ExtendedGallery-*')) != before:
             raise RuntimeError('Single EXE temporary application folder was not cleaned up')
     info['single_exe'] = {'status': 'ok', 'window_icon': True, 'temporary_cleanup': True,
+        'startup_animation': True,
         'sha256': hashlib.sha256(executable.read_bytes()).hexdigest(), 'bytes': executable.stat().st_size}
     (output / 'validation.json').write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding='utf-8')
     (output / 'SHA256SUMS.txt').write_text(info['single_exe']['sha256'] + '  ExtendedGallery.exe\n', encoding='utf-8')

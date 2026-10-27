@@ -25,6 +25,16 @@ References:
 - https://developer.apple.com/design/human-interface-guidelines/layout
 - https://developer.apple.com/design/human-interface-guidelines/branding
 
+## Opening animation
+
+On launch, the 96 px mark starts as one centered square. The plus fades and scales
+into the square, then a second square emerges behind it. Both frames move equally
+in opposite directions to keep the completed mark centered. The sequence lasts
+one second including its fade into the app; the image engine starts in parallel.
+It runs once per app launch, can be skipped by a click or key press, and is skipped
+when the operating system requests reduced animation. Language changes and normal
+screen rebuilds do not replay it.
+
 ## Original logo: Offset Frame
 
 Two square photographic frames share the same proportions and move diagonally.

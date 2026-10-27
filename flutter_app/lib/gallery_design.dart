@@ -116,11 +116,15 @@ class GalleryMark extends StatelessWidget {
     this.tile = true,
     this.color = GalleryStyle.ink,
     this.background = GalleryStyle.paper,
+    this.plusProgress = 1,
+    this.frameProgress = 1,
   });
   final double size;
   final bool tile;
   final Color color;
   final Color background;
+  final double plusProgress;
+  final double frameProgress;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -128,16 +132,32 @@ class GalleryMark extends StatelessWidget {
     image: true,
     child: SizedBox.square(
       dimension: size,
-      child: CustomPaint(painter: _FramePainter(tile, color, background)),
+      child: CustomPaint(
+        painter: _FramePainter(
+          tile,
+          color,
+          background,
+          plusProgress,
+          frameProgress,
+        ),
+      ),
     ),
   );
 }
 
 class _FramePainter extends CustomPainter {
-  const _FramePainter(this.tile, this.color, this.background);
+  const _FramePainter(
+    this.tile,
+    this.color,
+    this.background,
+    this.plusProgress,
+    this.frameProgress,
+  );
   final bool tile;
   final Color color;
   final Color background;
+  final double plusProgress;
+  final double frameProgress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -157,25 +177,135 @@ class _FramePainter extends CustomPainter {
         Paint()..color = fill,
       );
     }
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(12, 12, 29, 29),
-        const Radius.circular(4.5),
-      ),
-      stroke,
-    );
+    final spread = frameProgress.clamp(0.0, 1.0);
+    final frontOrigin = 17.5 + 5.5 * spread;
+    final backOrigin = 17.5 - 5.5 * spread;
+    if (spread > 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(backOrigin, backOrigin, 29, 29),
+          const Radius.circular(4.5),
+        ),
+        Paint.from(stroke)..color = stroke.color.withValues(alpha: spread),
+      );
+    }
     final front = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(23, 23, 29, 29),
+      Rect.fromLTWH(frontOrigin, frontOrigin, 29, 29),
       const Radius.circular(4.5),
     );
     canvas.drawRRect(front.inflate(2), Paint()..color = fill);
     canvas.drawRRect(front, stroke);
-    stroke.strokeCap = StrokeCap.round;
-    canvas.drawLine(const Offset(32, 37.5), const Offset(43, 37.5), stroke);
-    canvas.drawLine(const Offset(37.5, 32), const Offset(37.5, 43), stroke);
+    final plus = plusProgress.clamp(0.0, 1.0);
+    if (plus > 0) {
+      final center = frontOrigin + 14.5;
+      canvas.save();
+      canvas.translate(center, center);
+      final scale = .7 + .3 * plus;
+      canvas.scale(scale, scale);
+      stroke.strokeCap = StrokeCap.round;
+      stroke.color = stroke.color.withValues(alpha: plus);
+      canvas.drawLine(const Offset(-5.5, 0), const Offset(5.5, 0), stroke);
+      canvas.drawLine(const Offset(0, -5.5), const Offset(0, 5.5), stroke);
+      canvas.restore();
+    }
   }
 
   @override
   bool shouldRepaint(_FramePainter old) =>
-      tile != old.tile || color != old.color || background != old.background;
+      tile != old.tile ||
+      color != old.color ||
+      background != old.background ||
+      plusProgress != old.plusProgress ||
+      frameProgress != old.frameProgress;
+}
+
+/// One opening sequence: a centered frame, the plus, then the second frame.
+class GalleryStartup extends StatefulWidget {
+  const GalleryStartup({super.key, required this.onComplete});
+  final VoidCallback onComplete;
+
+  @override
+  State<GalleryStartup> createState() => _GalleryStartupState();
+}
+
+class _GalleryStartupState extends State<GalleryStartup>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animation =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1000),
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) _finish();
+      });
+  bool _started = false;
+  bool _finished = false;
+  bool _skipScheduled = false;
+
+  void _finish() {
+    if (_finished || !mounted) return;
+    _finished = true;
+    widget.onComplete();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (!_skipScheduled) {
+        _skipScheduled = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _animation.stop();
+          _finish();
+        });
+      }
+    } else if (!_started && !_finished) {
+      _started = true;
+      _animation.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _animation,
+    builder: (context, _) {
+      final time = _animation.value;
+      final plus = const Interval(
+        .18,
+        .43,
+        curve: Curves.easeOutCubic,
+      ).transform(time);
+      final spread = const Interval(
+        .40,
+        .78,
+        curve: Curves.easeOutCubic,
+      ).transform(time);
+      final fade =
+          1 - const Interval(.82, 1, curve: Curves.easeInOut).transform(time);
+      return Opacity(
+        opacity: fade,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _finish,
+          child: ColoredBox(
+            color: GalleryStyle.paper,
+            child: Center(
+              child: GalleryMark(
+                size: 96,
+                tile: false,
+                plusProgress: plus,
+                frameProgress: spread,
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }

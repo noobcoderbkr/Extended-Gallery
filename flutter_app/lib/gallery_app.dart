@@ -101,6 +101,8 @@ class _GalleryHomeState extends State<GalleryHome> {
   bool _controlsVisible = true;
   bool _closing = false;
   bool _switchingFullscreen = false;
+  bool _startupVisible = true;
+  final _startupFinished = Completer<void>();
   String t(String ko, String en) => c.language == 'en' ? en : ko;
   @override
   void initState() {
@@ -111,10 +113,19 @@ class _GalleryHomeState extends State<GalleryHome> {
 
   Future<void> _boot() async {
     await c.connect();
+    if (!mounted) return;
     if (widget.initialFolders.isNotEmpty) {
       await c.loadFolders(widget.initialFolders.take(5).toList());
     }
-    if (widget.diagnosticReport != null) await _runDiagnostic();
+    if (widget.diagnosticReport != null) {
+      await _startupFinished.future;
+      if (mounted) await _runDiagnostic();
+    }
+  }
+
+  void _finishStartup() {
+    if (_startupVisible && mounted) setState(() => _startupVisible = false);
+    if (!_startupFinished.isCompleted) _startupFinished.complete();
   }
 
   Future<void> _runDiagnostic() async {
@@ -156,6 +167,7 @@ class _GalleryHomeState extends State<GalleryHome> {
         'language_switch': true,
         'fullscreen': true,
         'window_icon': true,
+        'startup_animation': true,
       });
     } catch (error) {
       code = 1;
@@ -314,6 +326,7 @@ class _GalleryHomeState extends State<GalleryHome> {
       : c.interval.toStringAsFixed(1);
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (_startupVisible) _finishStartup();
     if (_fullscreen &&
         !_controlsVisible &&
         event.logicalKey == LogicalKeyboardKey.tab) {
@@ -376,7 +389,7 @@ class _GalleryHomeState extends State<GalleryHome> {
               showLicensePage(
                 context: context,
                 applicationName: 'Extended Gallery',
-                applicationVersion: '2.1.1',
+                applicationVersion: '2.1.2',
                 applicationLegalese: 'Copyright © 2026 noobcoderbkr.',
               );
             },
@@ -393,6 +406,7 @@ class _GalleryHomeState extends State<GalleryHome> {
 
   @override
   void dispose() {
+    if (!_startupFinished.isCompleted) _startupFinished.complete();
     _hideTimer?.cancel();
     _intervalFocus.dispose();
     _intervalText.dispose();
@@ -420,33 +434,54 @@ class _GalleryHomeState extends State<GalleryHome> {
           data: GalleryStyle.theme(dark: _fullscreen),
           child: Scaffold(
             body: SafeArea(
-              child: _fullscreen
-                  ? Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _viewer(),
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          child: _overlay(_header(), 'fullscreen-header'),
-                        ),
-                        if (c.files.isNotEmpty)
-                          Positioned(
-                            bottom: 0,
-                            left: 0,
-                            right: 0,
-                            child: _overlay(_footer(), 'fullscreen-footer'),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedOpacity(
+                    opacity: _startupVisible ? 0 : 1,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
+                    child: _fullscreen
+                        ? Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _viewer(),
+                              Positioned(
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                child: _overlay(_header(), 'fullscreen-header'),
+                              ),
+                              if (c.files.isNotEmpty)
+                                Positioned(
+                                  bottom: 0,
+                                  left: 0,
+                                  right: 0,
+                                  child: _overlay(
+                                    _footer(),
+                                    'fullscreen-footer',
+                                  ),
+                                ),
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              _header(),
+                              Expanded(child: _viewer()),
+                              if (c.files.isNotEmpty)
+                                _footer()
+                              else
+                                _emptyFooter(),
+                            ],
                           ),
-                      ],
-                    )
-                  : Column(
-                      children: [
-                        _header(),
-                        Expanded(child: _viewer()),
-                        if (c.files.isNotEmpty) _footer() else _emptyFooter(),
-                      ],
+                  ),
+                  if (_startupVisible)
+                    Positioned.fill(
+                      child: GalleryStartup(onComplete: _finishStartup),
                     ),
+                ],
+              ),
             ),
           ),
         ),
