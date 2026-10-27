@@ -1,10 +1,16 @@
 # Extended Gallery
 
+<img src="flutter_app/assets/brand/logo.png" width="64" height="64" alt="Extended Gallery logo">
+
 **한국어** | [English](README.en.md)
 
 Flutter 메인 화면과 Python/Pillow 이미지 엔진으로 구성한 사진 갤러리/슬라이드쇼 프로그램입니다. 사진 폴더를 최대 5개까지 선택해 함께 감상할 수 있으며, 기존 Tkinter 버전도 유지합니다.
 
 ## Flutter + Python 버전 (Windows)
+
+2.1 버전은 사진 중심의 밝은 도구 막대와 단색 프레임 로고를 적용했습니다.
+전체화면의 조작부는 사진 위에 표시되며 자동으로 숨겨져도 사진 크기는 유지됩니다.
+[디자인과 로고 원본](docs/DESIGN.md)을 확인할 수 있습니다.
 
 Flutter가 화면과 슬라이드쇼를 담당하고, 앱에 함께 포함된 Python 엔진이 기존
 Pillow 이미지 처리 코드를 실행하는 버전을 추가했습니다. Python 별도 설치 없이

@@ -17,6 +17,48 @@ class FolderTestWindow extends WindowBridge {
 }
 
 void main() {
+  testWidgets('fullscreen chrome hides without moving or resizing the photo', (
+    tester,
+  ) async {
+    final backend = FakeBackend();
+    backend.files = const [GalleryFile('a', 'photo.png')];
+    final controller = GalleryController(backend);
+    await tester.pumpWidget(
+      GalleryApplication(controller: controller, desktopIntegration: false),
+    );
+    await tester.pumpAndSettle();
+    await controller.loadFolders(['photos']);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pumpAndSettle();
+    final before = tester.getRect(find.byType(Image));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(Image)), before);
+    for (final name in ['fullscreen-header', 'fullscreen-footer']) {
+      expect(
+        tester.widget<AnimatedOpacity>(find.byKey(ValueKey(name))).opacity,
+        0,
+      );
+    }
+    expect(tester.takeException(), isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.byKey(const ValueKey('fullscreen-header')),
+          )
+          .opacity,
+      1,
+    );
+    expect(tester.getRect(find.byType(Image)), before);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('폴더 열기'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
   testWidgets('folders from different locations can be combined', (
     tester,
   ) async {
@@ -34,7 +76,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('폴더 열기'));
+    await tester.tap(find.widgetWithText(TextButton, '폴더 열기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('폴더 추가'));
     await tester.pumpAndSettle();
@@ -62,11 +104,11 @@ void main() {
         GalleryApplication(controller: controller, desktopIntegration: false),
       );
       await tester.pumpAndSettle();
-      expect(find.text('사진을 모아, 편하게 감상하세요'), findsOneWidget);
+      expect(find.text('사진을 열어보세요'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await controller.setLanguage('en');
       await tester.pumpAndSettle();
-      expect(find.text('Make room for your photos'), findsOneWidget);
+      expect(find.text('Open your photos'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await controller.loadFolders(['photos']);
       await tester.pumpAndSettle();

@@ -1,5 +1,11 @@
 # Extended Gallery
 
+<img src="flutter_app/assets/brand/logo.png" width="64" height="64" alt="Extended Gallery logo">
+
+Version 2.1 introduces quiet, neutral controls and an original Offset Frame logo.
+Fullscreen controls fade above the photo without moving or resizing it.
+See the [design notes and original logo assets](docs/DESIGN.md).
+
 [Korean](README.md) | **English**
 
 A photo gallery and slideshow application with a Flutter main UI and a bundled Python/Pillow image engine. Select up to five folders and view their photos together. The original Tkinter version is also preserved.

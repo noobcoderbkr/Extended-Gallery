@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'backend.dart';
 import 'gallery_controller.dart';
+import 'gallery_design.dart';
 import 'window_bridge.dart';
 
 Future<void> main(List<String> arguments) async {
@@ -61,21 +62,7 @@ class GalleryApplication extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Extended Gallery',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      useMaterial3: true,
-      scaffoldBackgroundColor: const Color(0xff090e18),
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xff6494ff),
-        brightness: Brightness.dark,
-        surface: const Color(0xff131c2c),
-      ),
-      fontFamily: 'Segoe UI',
-      fontFamilyFallback: const ['Malgun Gothic'],
-      tooltipTheme: const TooltipThemeData(
-        waitDuration: Duration(milliseconds: 450),
-      ),
-    ),
+    theme: GalleryStyle.theme(),
     home: GalleryHome(
       controller: controller,
       bridge: bridge,
@@ -323,6 +310,12 @@ class _GalleryHomeState extends State<GalleryHome> {
       : c.interval.toStringAsFixed(1);
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (_fullscreen &&
+        !_controlsVisible &&
+        event.logicalKey == LogicalKeyboardKey.tab) {
+      _showControls();
+      return KeyEventResult.handled;
+    }
     if (_intervalFocus.hasFocus &&
         event.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
@@ -379,7 +372,7 @@ class _GalleryHomeState extends State<GalleryHome> {
               showLicensePage(
                 context: context,
                 applicationName: 'Extended Gallery',
-                applicationVersion: '2.0.0',
+                applicationVersion: '2.1.0',
                 applicationLegalese: 'Copyright © 2026 noobcoderbkr.',
               );
             },
@@ -404,6 +397,12 @@ class _GalleryHomeState extends State<GalleryHome> {
     super.dispose();
   }
 
+  Color get _chrome =>
+      _fullscreen ? const Color(0xf21e1e20) : GalleryStyle.chrome;
+  Color get _rule => _fullscreen ? const Color(0xff39393c) : GalleryStyle.line;
+  Color get _muted =>
+      _fullscreen ? const Color(0xffb0b0b5) : GalleryStyle.secondary;
+
   @override
   Widget build(BuildContext context) => Focus(
     autofocus: true,
@@ -413,14 +412,37 @@ class _GalleryHomeState extends State<GalleryHome> {
       onHover: (_) => _showControls(),
       child: ListenableBuilder(
         listenable: c,
-        builder: (context, _) => Scaffold(
-          body: SafeArea(
-            child: Column(
-              children: [
-                if (_controlsVisible) _header(),
-                Expanded(child: _viewer()),
-                if (_controlsVisible) _footer(),
-              ],
+        builder: (context, _) => Theme(
+          data: GalleryStyle.theme(dark: _fullscreen),
+          child: Scaffold(
+            body: SafeArea(
+              child: _fullscreen
+                  ? Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _viewer(),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: _overlay(_header(), 'fullscreen-header'),
+                        ),
+                        if (c.files.isNotEmpty)
+                          Positioned(
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            child: _overlay(_footer(), 'fullscreen-footer'),
+                          ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        _header(),
+                        Expanded(child: _viewer()),
+                        if (c.files.isNotEmpty) _footer() else _emptyFooter(),
+                      ],
+                    ),
             ),
           ),
         ),
@@ -428,86 +450,73 @@ class _GalleryHomeState extends State<GalleryHome> {
     ),
   );
 
+  Widget _overlay(Widget child, String name) => IgnorePointer(
+    ignoring: !_controlsVisible,
+    child: AnimatedOpacity(
+      key: ValueKey(name),
+      opacity: _controlsVisible ? 1 : 0,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      child: ExcludeFocus(excluding: !_controlsVisible, child: child),
+    ),
+  );
+
   Widget _header() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-    decoration: const BoxDecoration(
-      color: Color(0xff101827),
-      border: Border(bottom: BorderSide(color: Color(0xff253147))),
+    height: 64,
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    decoration: BoxDecoration(
+      color: _chrome,
+      border: Border(bottom: BorderSide(color: _rule, width: .7)),
     ),
     child: Row(
       children: [
-        Container(
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-            color: const Color(0xff2c5fd9),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(
-            Icons.landscape_outlined,
-            size: 25,
-            color: Colors.white,
+        const ExcludeSemantics(child: GalleryMark(size: 28)),
+        const SizedBox(width: 10),
+        const Text(
+          'Extended Gallery',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -.2,
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Extended Gallery',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-              ),
-              Text(
-                t('사진을 한곳에, 감상은 편하게', 'Your photos, beautifully together'),
-                style: const TextStyle(fontSize: 11, color: Color(0xff9aaecb)),
-              ),
-            ],
-          ),
-        ),
-        if (MediaQuery.sizeOf(context).width >= 820)
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.circle,
-                  size: 7,
-                  color: c.ready
-                      ? const Color(0xff7bdcb2)
-                      : const Color(0xffffb96a),
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  c.ready
-                      ? t('이미지 엔진 준비됨', 'Image engine ready')
-                      : t('이미지 엔진 연결 중', 'Connecting image engine'),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xffb8c8df),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        PopupMenuButton<String>(
-          tooltip: 'Language',
-          icon: const Icon(Icons.translate, size: 21),
-          onSelected: (value) => unawaited(c.setLanguage(value)),
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: 'ko', child: Text('한국어')),
-            const PopupMenuItem(value: 'en', child: Text('English')),
-          ],
-        ),
-        IconButton(
-          tooltip: t('라이선스', 'License'),
-          onPressed: _license,
-          icon: const Icon(Icons.info_outline, size: 21),
+        const Spacer(),
+        TextButton.icon(
+          onPressed: c.ready && !c.scanning ? _openFolders : null,
+          icon: const Icon(Icons.folder_open_outlined, size: 19),
+          label: Text(t('폴더 열기', 'Open folders')),
         ),
         const SizedBox(width: 8),
-        FilledButton.icon(
-          onPressed: c.ready && !c.scanning ? _openFolders : null,
-          icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-          label: Text(t('폴더 열기', 'Open folders')),
+        SizedBox(height: 18, child: VerticalDivider(width: 1, color: _rule)),
+        const SizedBox(width: 8),
+        PopupMenuButton<String>(
+          tooltip: t('더 보기', 'More'),
+          icon: const Icon(Icons.more_horiz, size: 22),
+          onSelected: (value) {
+            if (value == 'license') {
+              unawaited(_license());
+            } else {
+              unawaited(c.setLanguage(value));
+            }
+          },
+          itemBuilder: (_) => [
+            CheckedPopupMenuItem(
+              value: 'ko',
+              checked: c.language == 'ko',
+              child: const Text('한국어'),
+            ),
+            CheckedPopupMenuItem(
+              value: 'en',
+              checked: c.language == 'en',
+              child: const Text('English'),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: 'license',
+              child: Text(t('앱 정보 및 라이선스', 'About & licenses')),
+            ),
+          ],
         ),
       ],
     ),
@@ -524,173 +533,233 @@ class _GalleryHomeState extends State<GalleryHome> {
           );
         }
       });
-      return Container(
-        color: const Color(0xff090e18),
-        width: double.infinity,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (c.image != null)
-              Padding(
-                padding: EdgeInsets.all(_fullscreen ? 0 : 16),
-                child: Image.memory(
-                  c.image!,
-                  fit: BoxFit.contain,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, _, _) => Center(
-                    child: Text(
-                      t('사진을 표시하지 못했습니다.', 'Could not display this photo.'),
+      return ColoredBox(
+        color: c.image != null || _fullscreen
+            ? GalleryStyle.canvas
+            : GalleryStyle.paper,
+        child: SizedBox.expand(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (c.image != null)
+                Padding(
+                  padding: EdgeInsets.all(_fullscreen ? 0 : 24),
+                  child: Image.memory(
+                    c.image!,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, _, _) => Center(
+                      child: Text(
+                        t(
+                          '사진을 표시할 수 없습니다.',
+                          'This photo could not be displayed.',
+                        ),
+                        style: const TextStyle(color: Colors.white70),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            if (c.image == null) _empty(),
-            if (c.busy || c.scanning)
-              Positioned(
-                top: 18,
-                right: 20,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xee172338),
-                    borderRadius: BorderRadius.circular(25),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(
-                        width: 13,
-                        height: 13,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+              if (c.image == null) _empty(),
+              if (c.busy || c.scanning)
+                Positioned(
+                  top: 18,
+                  right: 20,
+                  child: Semantics(
+                    label: 'Loading',
+                    child: SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.5,
+                        color: Color(0xff8d8d93),
                       ),
-                      const SizedBox(width: 10),
-                      Text(
-                        t('불러오는 중', 'Loading'),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            if (c.problem != null && c.image != null)
-              Positioned(
-                top: 12,
-                left: 20,
-                child: c.problem == 'engine'
-                    ? ActionChip(
-                        onPressed: c.connect,
-                        avatar: const Icon(Icons.refresh),
-                        label: Text(_problemText()),
-                      )
-                    : Chip(label: Text(_problemText())),
-              ),
-          ],
+              if (c.problem != null && c.image != null)
+                Positioned(
+                  top: _fullscreen ? 76 : 16,
+                  left: 20,
+                  right: 20,
+                  child: Center(
+                    child: Material(
+                      color: _chrome,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                _problemText(),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            if (c.problem == 'engine') ...[
+                              const SizedBox(width: 12),
+                              TextButton(
+                                onPressed: c.connect,
+                                child: Text(t('다시 연결', 'Reconnect')),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       );
     },
   );
+
   String _problemText() => switch (c.problem) {
-    'engine' => t(
-      '이미지 엔진이 멈췄습니다. 다시 연결해 주세요.',
-      'The image engine stopped. Reconnect to continue.',
-    ),
+    'engine' => t('사진 처리 엔진에 연결할 수 없습니다.', 'The photo engine is unavailable.'),
     'folders' => t(
-      '폴더를 읽지 못해 기존 사진 목록을 유지했습니다.',
-      'Could not read the folders. Your previous list was kept.',
+      '폴더를 읽을 수 없어 이전 목록을 유지했습니다.',
+      'The folders could not be read. Your previous list was kept.',
     ),
     'settings' => t(
-      '언어 설정을 저장하지 못했습니다.',
-      'Could not save the language preference.',
+      '언어 설정을 저장할 수 없습니다.',
+      'The language preference could not be saved.',
     ),
-    'empty' => t('지원되는 사진이 없습니다.', 'No supported photos found.'),
-    'unreadable' => t(
-      '읽을 수 있는 사진이 없습니다.',
-      'None of these photos could be read.',
-    ),
+    'empty' => t('이 폴더에는 사진이 없습니다', 'No photos in these folders'),
+    'unreadable' => t('사진을 열 수 없습니다', 'These photos could not be opened'),
     _ => '',
   };
+
   Widget _empty() => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(30),
+      padding: const EdgeInsets.fromLTRB(32, 24, 32, 40),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 500),
+        constraints: const BoxConstraints(maxWidth: 440),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 88,
-              height: 88,
-              decoration: BoxDecoration(
-                color: const Color(0xff142342),
-                borderRadius: BorderRadius.circular(26),
-              ),
-              child: Icon(
+            if (c.problem == null)
+              GalleryMark(
+                size: 76,
+                tile: false,
+                color: _fullscreen ? GalleryStyle.paper : GalleryStyle.ink,
+                background: _fullscreen
+                    ? GalleryStyle.canvas
+                    : GalleryStyle.paper,
+              )
+            else
+              Icon(
                 c.problem == 'engine'
-                    ? Icons.power_off_outlined
-                    : Icons.photo_library_outlined,
-                size: 42,
-                color: const Color(0xff81a6ff),
+                    ? Icons.link_off_rounded
+                    : Icons.photo_outlined,
+                size: 40,
+                color: GalleryStyle.secondary,
               ),
-            ),
-            const SizedBox(height: 25),
+            const SizedBox(height: 22),
             Text(
               c.problem != null
                   ? _problemText()
-                  : t('사진을 모아, 편하게 감상하세요', 'Make room for your photos'),
+                  : t('사진을 열어보세요', 'Open your photos'),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -.8,
+                height: 1.25,
+              ),
             ),
             const SizedBox(height: 12),
             Text(
-              t(
-                '최대 5개 폴더의 사진을 하나의 슬라이드쇼로 즐기세요.\nJPG · PNG · TIFF · GIF · WEBP · BMP',
-                'Bring up to five folders into one slideshow.\nJPG · PNG · TIFF · GIF · WEBP · BMP',
-              ),
+              c.problem == 'engine'
+                  ? t(
+                      '앱을 다시 연결하거나 배포 폴더를 확인해 주세요.',
+                      'Reconnect, or check that the app folder is complete.',
+                    )
+                  : t(
+                      '최대 5개의 폴더를 하나의 슬라이드쇼로.',
+                      'Up to five folders. One slideshow.',
+                    ),
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                height: 1.8,
-                fontSize: 13,
-                color: Color(0xff9aaecb),
-              ),
+              style: TextStyle(fontSize: 14, height: 1.6, color: _muted),
             ),
             const SizedBox(height: 26),
             if (c.connecting)
-              const CircularProgressIndicator()
+              const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 1.5),
+              )
             else if (!c.ready)
-              FilledButton.icon(
+              FilledButton(
                 onPressed: c.connect,
-                icon: const Icon(Icons.refresh),
-                label: Text(t('다시 연결', 'Reconnect')),
+                child: Text(t('다시 연결', 'Reconnect')),
               )
             else
-              FilledButton.icon(
+              FilledButton(
                 onPressed: _openFolders,
-                icon: const Icon(Icons.folder_open),
-                label: Text(t('사진 폴더 선택', 'Choose photo folders')),
+                child: Text(t('사진 폴더 선택', 'Choose photo folders')),
               ),
-            const SizedBox(height: 20),
-            Text(
-              t(
-                'O  폴더 열기     Space  재생 / 일시정지     F  전체화면',
-                'O  Open folders     Space  Play / pause     F  Fullscreen',
+            if (c.problem == null) ...[
+              const SizedBox(height: 16),
+              Text(
+                'JPG, PNG, TIFF, GIF, WEBP, BMP',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: _muted,
+                  letterSpacing: .2,
+                ),
               ),
-              style: const TextStyle(fontSize: 11, color: Color(0xff788ba8)),
-            ),
+            ],
           ],
         ),
       ),
     ),
   );
 
+  Widget _emptyFooter() => Padding(
+    padding: const EdgeInsets.only(bottom: 22, top: 10),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _shortcut('O', t('폴더 열기', 'Open folders')),
+        const SizedBox(width: 24),
+        _shortcut('Space', t('재생 / 일시정지', 'Play / pause')),
+        const SizedBox(width: 24),
+        _shortcut('F', t('전체화면', 'Fullscreen')),
+      ],
+    ),
+  );
+
+  Widget _shortcut(String key, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          border: Border.all(color: GalleryStyle.line),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          key,
+          style: const TextStyle(fontSize: 10, color: GalleryStyle.secondary),
+        ),
+      ),
+      const SizedBox(width: 7),
+      Text(
+        label,
+        style: const TextStyle(fontSize: 11, color: GalleryStyle.secondary),
+      ),
+    ],
+  );
+
   Widget _footer() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-    decoration: const BoxDecoration(
-      color: Color(0xff101827),
-      border: Border(top: BorderSide(color: Color(0xff253147))),
+    padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
+    decoration: BoxDecoration(
+      color: _chrome,
+      border: Border(top: BorderSide(color: _rule, width: .7)),
     ),
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -699,100 +768,145 @@ class _GalleryHomeState extends State<GalleryHome> {
           children: [
             Expanded(
               child: Text(
-                c.current?.name ?? t('선택한 사진이 없습니다', 'No photo selected'),
+                c.current?.name ?? '',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: Color(0xffb8c8df)),
-              ),
-            ),
-            Text(
-              c.files.isEmpty
-                  ? '0 / 0'
-                  : '${c.position + 1} / ${c.files.length}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(width: 16),
-            Text(
-              t('폴더 ${c.folders.length}개', '${c.folders.length} folders'),
-              style: const TextStyle(fontSize: 11, color: Color(0xff91a5c4)),
-            ),
-            if (c.failed.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: Text(
-                  t('건너뜀 ${c.failed.length}', 'Skipped ${c.failed.length}'),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xffffbd78),
-                  ),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
+            ),
+            const SizedBox(width: 20),
+            Text(
+              '${c.position + 1} / ${c.files.length}',
+              style: TextStyle(
+                fontSize: 12,
+                color: _muted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (c.failed.isNotEmpty) ...[
+              const SizedBox(width: 12),
+              Text(
+                t('${c.failed.length}개 건너뜀', '${c.failed.length} skipped'),
+                style: TextStyle(fontSize: 11, color: _muted),
+              ),
+            ],
           ],
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
+        const SizedBox(height: 8),
+        Row(
           children: [
+            Expanded(
+              child: Text(
+                t('폴더 ${c.folders.length}개', '${c.folders.length} folders'),
+                style: TextStyle(fontSize: 11, color: _muted),
+              ),
+            ),
             IconButton(
               tooltip: t('이전 (←)', 'Previous (←)'),
               onPressed: c.canNavigate ? () => c.step(-1) : null,
-              icon: const Icon(Icons.skip_previous_rounded),
+              icon: const Icon(Icons.skip_previous_rounded, size: 22),
             ),
-            FilledButton.icon(
-              onPressed: c.ready ? _play : null,
-              icon: Icon(
-                c.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              ),
-              label: Text(
-                c.playing ? t('일시정지', 'Pause') : t('슬라이드쇼', 'Slideshow'),
+            const SizedBox(width: 8),
+            SizedBox.square(
+              dimension: 40,
+              child: IconButton.filled(
+                style: IconButton.styleFrom(
+                  shape: const CircleBorder(),
+                  backgroundColor: _fullscreen
+                      ? GalleryStyle.paper
+                      : GalleryStyle.ink,
+                  foregroundColor: _fullscreen
+                      ? GalleryStyle.ink
+                      : GalleryStyle.paper,
+                ),
+                tooltip: c.playing
+                    ? t('일시정지 (Space)', 'Pause (Space)')
+                    : t('슬라이드쇼 (Space)', 'Slideshow (Space)'),
+                onPressed: c.ready ? _play : null,
+                icon: Icon(
+                  c.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  size: 24,
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             IconButton(
               tooltip: t('다음 (→)', 'Next (→)'),
               onPressed: c.canNavigate ? () => c.step(1) : null,
-              icon: const Icon(Icons.skip_next_rounded),
+              icon: const Icon(Icons.skip_next_rounded, size: 22),
             ),
-            IconButton(
-              tooltip: t('정지 (S)', 'Stop (S)'),
-              onPressed: c.playing ? c.pause : null,
-              icon: const Icon(Icons.stop_rounded),
-            ),
-            FilterChip(
-              selected: c.shuffled,
-              avatar: const Icon(Icons.shuffle, size: 16),
-              label: Text(t('랜덤', 'Shuffle')),
-              onSelected: (_) => c.toggleShuffle(),
-            ),
-            const SizedBox(width: 4),
-            SizedBox(
-              width: 86,
-              child: TextField(
-                focusNode: _intervalFocus,
-                controller: _intervalText,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: t('무작위 순서 (R)', 'Shuffle (R)'),
+                      isSelected: c.shuffled,
+                      style: IconButton.styleFrom(
+                        backgroundColor: c.shuffled
+                            ? (_fullscreen
+                                  ? const Color(0xff454549)
+                                  : const Color(0xffe2e1df))
+                            : Colors.transparent,
+                      ),
+                      onPressed: c.toggleShuffle,
+                      icon: const Icon(Icons.shuffle_rounded, size: 18),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 66,
+                      child: TextField(
+                        focusNode: _intervalFocus,
+                        controller: _intervalText,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onSubmitted: (_) => _commitInterval(),
+                        onTapOutside: (_) => _commitInterval(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                        decoration: InputDecoration(
+                          semanticCounterText: t('사진 표시 간격', 'Photo interval'),
+                          isDense: true,
+                          suffixText: t('초', 's'),
+                          suffixStyle: TextStyle(fontSize: 11, color: _muted),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 9,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(7),
+                            borderSide: BorderSide(color: _rule),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(7),
+                            borderSide: const BorderSide(
+                              color: Color(0xff0071e3),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: t('전체화면 (F / Esc)', 'Fullscreen (F / Esc)'),
+                      onPressed: () => _setFullscreen(!_fullscreen),
+                      icon: Icon(
+                        _fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                        size: 22,
+                      ),
+                    ),
+                  ],
                 ),
-                onSubmitted: (_) => _commitInterval(),
-                onTapOutside: (_) => _commitInterval(),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: const OutlineInputBorder(),
-                  suffixText: t('초', 'sec'),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 10,
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: t('전체화면 (F / Esc)', 'Fullscreen (F / Esc)'),
-              onPressed: () => _setFullscreen(!_fullscreen),
-              icon: Icon(
-                _fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
               ),
             ),
           ],
