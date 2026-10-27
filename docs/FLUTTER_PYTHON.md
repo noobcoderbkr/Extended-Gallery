@@ -23,6 +23,12 @@ embedding/distribution design and are not implemented by this desktop worker.
 
 ## Local protocol
 
+Folder selection supports up to 20 unique folders. The review dialog can combine
+the current list with additional selections or replace it with only the latest
+native picker batch. Cancelling restores the previous list and playback state;
+cancelling an additional native picker returns to review without applying it.
+The worker independently rejects requests for more than 20 folders.
+
 The transport is UTF-8 JSON lines over redirected stdin/stdout. Each request has
 an integer `id`, a named `method` and an object `params`. Responses repeat `id`
 and contain either `ok: true, result` or `ok: false, error`.

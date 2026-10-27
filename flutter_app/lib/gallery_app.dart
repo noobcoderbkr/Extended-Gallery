@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'backend.dart';
 import 'gallery_controller.dart';
+import 'folder_selection_dialog.dart';
 import 'gallery_design.dart';
 import 'window_bridge.dart';
 
@@ -101,6 +102,7 @@ class _GalleryHomeState extends State<GalleryHome> {
   bool _controlsVisible = true;
   bool _closing = false;
   bool _switchingFullscreen = false;
+  bool _choosingFolders = false;
   bool _startupVisible = true;
   final _startupFinished = Completer<void>();
   String t(String ko, String en) => c.language == 'en' ? en : ko;
@@ -115,7 +117,9 @@ class _GalleryHomeState extends State<GalleryHome> {
     await c.connect();
     if (!mounted) return;
     if (widget.initialFolders.isNotEmpty) {
-      await c.loadFolders(widget.initialFolders.take(5).toList());
+      await c.loadFolders(
+        widget.initialFolders.take(maxGalleryFolders).toList(),
+      );
     }
     if (widget.diagnosticReport != null) {
       await _startupFinished.future;
@@ -187,87 +191,83 @@ class _GalleryHomeState extends State<GalleryHome> {
   }
 
   Future<void> _openFolders() async {
-    if (!c.ready || c.scanning) return;
+    if (!c.ready || c.scanning || _choosingFolders) return;
+    _choosingFolders = true;
+    final wasPlaying = c.playing;
+    var opened = false;
     c.pause();
     try {
-      final selected = <String>[];
-      while (selected.length < 5 && mounted) {
-        final batch = await widget.bridge.chooseFolders(
-          t(
-            '사진 폴더 선택 (${selected.length}/5)',
-            'Select photo folders (${selected.length}/5)',
-          ),
-        );
-        if (!mounted || batch.isEmpty) break;
-        final unique = [...selected];
-        for (final folder in batch) {
-          if (!unique.any(
-            (item) => item.toLowerCase() == folder.toLowerCase(),
-          )) {
-            unique.add(folder);
+      var selected = uniqueFolderPaths(c.folders);
+      var latest = <String>[];
+      var pickMore = true;
+      while (mounted && !_closing) {
+        if (pickMore) {
+          final batch = await widget.bridge.chooseFolders(
+            t(
+              '사진 폴더 지정 (최대 $maxGalleryFolders개)',
+              'Select photo folders (up to $maxGalleryFolders)',
+            ),
+          );
+          if (!mounted || _closing) return;
+          if (batch.isEmpty) {
+            if (latest.isEmpty) return;
+          } else {
+            final uniqueBatch = uniqueFolderPaths(batch);
+            if (uniqueBatch.length > maxGalleryFolders) {
+              _notice(
+                t(
+                  '한 번에 최대 $maxGalleryFolders개 폴더를 지정해 주세요.',
+                  'Select no more than $maxGalleryFolders folders at once.',
+                ),
+              );
+              return;
+            }
+            latest = uniqueBatch;
+            selected = uniqueFolderPaths([...selected, ...latest]);
           }
         }
-        if (unique.length > 5) {
-          _notice(
-            t('폴더는 최대 5개까지 선택할 수 있습니다.', 'Select no more than five folders.'),
-          );
+        if (!mounted) return;
+        final choice = await showDialog<FolderChoice>(
+          context: context,
+          builder: (_) => FolderSelectionDialog(
+            folders: selected,
+            latestFolders: latest,
+            english: c.language == 'en',
+          ),
+        );
+        if (!mounted || choice == null) return;
+        if (choice == FolderChoice.add) {
+          pickMore = true;
           continue;
         }
-        selected
-          ..clear()
-          ..addAll(unique);
-        if (selected.length == 5 || !mounted) break;
-        final more = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(t('다른 폴더도 추가할까요?', 'Add another folder?')),
-            content: Text(
-              t(
-                '폴더 ${selected.length}개를 선택했습니다. 다른 위치의 폴더도 추가할 수 있습니다.',
-                '${selected.length} folder(s) selected. You can add folders from another location.',
-              ),
+        final chosen = choice == FolderChoice.openLatest ? latest : selected;
+        if (chosen.isEmpty || chosen.length > maxGalleryFolders) {
+          pickMore = false;
+          continue;
+        }
+        opened = true;
+        await c.loadFolders(chosen);
+        if (mounted && c.folderWarnings > 0) {
+          _notice(
+            t(
+              '일부 폴더를 읽지 못해 건너뛰었습니다.',
+              'Some folders could not be read and were skipped.',
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(t('취소', 'Cancel')),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(t('폴더 추가', 'Add folder')),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(t('이 폴더로 열기', 'Open selection')),
-              ),
-            ],
-          ),
-        );
-        if (more == null) return;
-        if (!more) break;
-      }
-      if (!mounted || selected.isEmpty) return;
-      if (selected.length > 5) {
-        _notice(
-          t('폴더는 최대 5개까지 선택할 수 있습니다.', 'Select no more than five folders.'),
-        );
+          );
+        }
         return;
-      }
-      await c.loadFolders(selected);
-      if (mounted && c.folderWarnings > 0) {
-        _notice(
-          t(
-            '일부 폴더를 읽지 못해 건너뛰었습니다.',
-            'Some folders could not be read and were skipped.',
-          ),
-        );
       }
     } catch (_) {
       if (mounted) {
         _notice(t('폴더 선택창을 열지 못했습니다.', 'Could not open the folder picker.'));
       }
+    } finally {
+      _choosingFolders = false;
+      if (mounted && !_closing) {
+        if (!opened && wasPlaying && c.ready && !c.playing) c.togglePlayback();
+        _keyboardFocus.requestFocus();
+      }
     }
-    if (mounted) _keyboardFocus.requestFocus();
   }
 
   void _notice(String message) =>
@@ -389,7 +389,7 @@ class _GalleryHomeState extends State<GalleryHome> {
               showLicensePage(
                 context: context,
                 applicationName: 'Extended Gallery',
-                applicationVersion: '2.1.3',
+                applicationVersion: '2.2.0',
                 applicationLegalese: 'Copyright © 2026 noobcoderbkr.',
               );
             },
@@ -719,8 +719,8 @@ class _GalleryHomeState extends State<GalleryHome> {
                       'Reconnect, or check that the app folder is complete.',
                     )
                   : t(
-                      '최대 5개의 폴더를 하나의 슬라이드쇼로.',
-                      'Up to five folders. One slideshow.',
+                      '최대 20개 폴더를 하나의 슬라이드쇼로.',
+                      'Up to 20 folders. One slideshow.',
                     ),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, height: 1.6, color: _muted),

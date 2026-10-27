@@ -767,7 +767,7 @@ def smoke_test_gui() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="View photos from up to five folders.")
+    parser = argparse.ArgumentParser(description="View photos from up to 20 folders.")
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument("--self-test", action="store_true")
     checks.add_argument("--smoke-test-gui", action="store_true")

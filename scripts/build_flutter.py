@@ -78,7 +78,7 @@ def build(flutter: str, *, skip_install: bool = False, skip_tests: bool = False)
         shutil.copytree(ROOT / "third_party_licenses", stage / "third_party_licenses")
         shutil.copyfile(ROOT / "THIRD_PARTY_NOTICES.md", stage / "THIRD_PARTY_NOTICES.md")
         (stage / "README.txt").write_text(
-            "Extended Gallery 2.1.3 - Flutter + local Python\n\n"
+            "Extended Gallery 2.2.0 - Flutter + local Python\n\n"
             "ZIP을 모두 압축 해제한 뒤 ExtendedGallery.exe를 실행하세요.\n"
             "Python 별도 설치는 필요 없습니다. backend와 data 폴더를 함께 유지하세요.\n"
             "O: 폴더 열기 / Space: 재생·일시정지 / 방향키: 사진 이동 / F, Esc: 전체화면\n\n"
@@ -109,7 +109,7 @@ def build(flutter: str, *, skip_install: bool = False, skip_tests: bool = False)
         results = json.loads(report.read_text(encoding="utf-8"))
         if results.get("status") != "ok" or results.get("backend") != "bundled-python":
             raise RuntimeError(f"Bundled application diagnostic failed: {results}")
-        info = {"application": "Extended Gallery", "version": "2.1.3", "platform": "Windows x64",
+        info = {"application": "Extended Gallery", "version": "2.2.0", "platform": "Windows x64",
                 "architecture": "Flutter UI + bundled local Python worker over stdio JSON",
                 "flutter": version["frameworkVersion"], "flutter_revision": version["frameworkRevision"],
                 "python": sys.version.split()[0], "pillow": "13.0.0", "pyinstaller": "6.22.3",

@@ -80,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('폴더 추가'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('이 폴더로 열기'));
+    await tester.tap(find.text('2개 폴더 열기'));
     await tester.pumpAndSettle();
     expect(controller.folders, ['C:/photos', 'D:/travel']);
     expect(tester.takeException(), isNull);

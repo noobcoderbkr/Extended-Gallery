@@ -80,6 +80,7 @@ abstract final class GalleryStyle {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         titleTextStyle: TextStyle(
           fontFamily: 'Segoe UI',
+          fontFamilyFallback: const ['Malgun Gothic'],
           fontSize: 19,
           fontWeight: FontWeight.w600,
           color: foreground,
@@ -91,6 +92,7 @@ abstract final class GalleryStyle {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         textStyle: TextStyle(
           fontFamily: 'Segoe UI',
+          fontFamilyFallback: const ['Malgun Gothic'],
           fontSize: 13,
           color: foreground,
         ),
@@ -99,6 +101,7 @@ abstract final class GalleryStyle {
         waitDuration: Duration(milliseconds: 550),
         textStyle: TextStyle(
           fontFamily: 'Segoe UI',
+          fontFamilyFallback: ['Malgun Gothic'],
           fontSize: 12,
           color: Colors.white,
         ),

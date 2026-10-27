@@ -55,8 +55,8 @@ class GalleryWorker:
 
     def scan(self, params: dict) -> dict:
         names = params.get("folders")
-        if not isinstance(names, list) or not names or len(names) > 100:
-            raise WorkerError("invalid_argument", "Provide one to five folders")
+        if not isinstance(names, list) or not names or len(names) > MAX_FOLDERS:
+            raise WorkerError("invalid_argument", f"Provide one to {MAX_FOLDERS} folders")
         if any(not isinstance(name, str) or not name or len(name) > 32768 for name in names):
             raise WorkerError("invalid_argument", "Invalid folder path")
         folders = normalize_folders([Path(name) for name in names])

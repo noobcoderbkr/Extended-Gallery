@@ -17,7 +17,7 @@ Windows x64 is required. No Python installation, ZIP extraction, or separate `ba
 
 ## Features
 
-- Open up to five photo folders from different locations
+- Open up to 20 photo folders from different locations
 - JPG/JPEG, PNG, BMP, GIF, WEBP, and TIF/TIFF support
 - Previous/next navigation, automatic slideshows, pause, and shuffle
 - Adjustable display intervals from 1 to 3,600 seconds
@@ -31,10 +31,14 @@ Original photos are not moved or modified. Subfolders are not scanned automatica
 
 1. Click **Open folders** or press `O`.
 2. Select a photo folder. Choose **Add folder** to add another location.
-3. Click **Open selection** when you are done.
+3. Choose **Open n folders** to combine existing folders with the new selection.
+   **Open latest selection only** replaces the list with the most recent selection.
+   **Cancel** keeps the previous folders and playback state.
 4. Use the play button or `Space` to start the slideshow. Playback starts in fullscreen.
 
 Photos are combined in folder-selection order and sorted by filename within each folder. Move the mouse or press `Tab` to reveal hidden fullscreen controls.
+
+The review dialog shows recently selected folders first. If the total exceeds 20, opening all folders is disabled; you can open only the latest selection or cancel.
 
 ### Language and License Menu
 

@@ -14,6 +14,22 @@ from python_worker.gallery_worker import GalleryWorker, WorkerError, serve
 
 
 class WorkerTests(unittest.TestCase):
+    def test_twenty_folders_are_loaded_and_twenty_one_is_rejected_without_losing_selection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folders = [Path(temporary) / str(index) for index in range(21)]
+            for folder in folders:
+                folder.mkdir()
+                Image.new('RGB', (8, 8), 'red').save(folder / 'photo.png')
+            worker = GalleryWorker(Path(temporary) / 'settings.json')
+            selected = worker.scan({'folders': [str(folder) for folder in folders[:20]]})
+            self.assertEqual(selected['max_folders'], 20)
+            self.assertEqual(len(selected['folders']), 20)
+            self.assertEqual(len(selected['files']), 20)
+            last = selected['files'][-1]['path']
+            with self.assertRaises(WorkerError):
+                worker.scan({'folders': [str(folder) for folder in folders]})
+            self.assertEqual(worker.render({'path': last, 'width': 8, 'height': 8})['width'], 8)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

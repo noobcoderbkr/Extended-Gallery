@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+const maxGalleryFolders = 20;
+
 class BackendException implements Exception {
   const BackendException(this.code, this.message);
   final String code;
