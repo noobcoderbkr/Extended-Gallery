@@ -288,6 +288,11 @@ class _GalleryStartupState extends State<GalleryStartup>
       ).transform(time);
       final fade =
           1 - const Interval(.82, 1, curve: Curves.easeInOut).transform(time);
+      final wordmark = const Interval(
+        .35,
+        .65,
+        curve: Curves.easeOut,
+      ).transform(time);
       return Opacity(
         opacity: fade,
         child: GestureDetector(
@@ -296,11 +301,31 @@ class _GalleryStartupState extends State<GalleryStartup>
           child: ColoredBox(
             color: GalleryStyle.paper,
             child: Center(
-              child: GalleryMark(
-                size: 96,
-                tile: false,
-                plusProgress: plus,
-                frameProgress: spread,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GalleryMark(
+                    size: 96,
+                    tile: false,
+                    plusProgress: plus,
+                    frameProgress: spread,
+                  ),
+                  const SizedBox(height: 14),
+                  Opacity(
+                    opacity: wordmark,
+                    child: const Text(
+                      'ExtendedGallery',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Segoe UI',
+                        fontSize: 20,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: -.4,
+                        color: GalleryStyle.ink,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

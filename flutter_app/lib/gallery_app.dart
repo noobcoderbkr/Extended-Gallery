@@ -389,7 +389,7 @@ class _GalleryHomeState extends State<GalleryHome> {
               showLicensePage(
                 context: context,
                 applicationName: 'Extended Gallery',
-                applicationVersion: '2.1.2',
+                applicationVersion: '2.1.3',
                 applicationLegalese: 'Copyright © 2026 noobcoderbkr.',
               );
             },

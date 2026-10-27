@@ -29,7 +29,8 @@ References:
 
 On launch, the 96 px mark starts as one centered square. The plus fades and scales
 into the square, then a second square emerges behind it. Both frames move equally
-in opposite directions to keep the completed mark centered. The sequence lasts
+in opposite directions while the `ExtendedGallery` wordmark fades in below.
+The completed logo and wordmark stay centered together. The sequence lasts
 one second including its fade into the app; the image engine starts in parallel.
 It runs once per app launch, can be skipped by a click or key press, and is skipped
 when the operating system requests reduced animation. Language changes and normal
