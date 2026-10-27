@@ -13,7 +13,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from PIL import Image, __version__ as pillow_version
-from gallery_core import MAX_FOLDERS, list_images, normalize_folders
+from gallery_core import list_images, normalize_folders
 from gallery_i18n import LANGUAGES, load_language, save_language, settings_file
 from gallery_images import prepare_image
 
@@ -55,8 +55,8 @@ class GalleryWorker:
 
     def scan(self, params: dict) -> dict:
         names = params.get("folders")
-        if not isinstance(names, list) or not names or len(names) > MAX_FOLDERS:
-            raise WorkerError("invalid_argument", f"Provide one to {MAX_FOLDERS} folders")
+        if not isinstance(names, list) or not names:
+            raise WorkerError("invalid_argument", "Provide at least one folder")
         if any(not isinstance(name, str) or not name or len(name) > 32768 for name in names):
             raise WorkerError("invalid_argument", "Invalid folder path")
         folders = normalize_folders([Path(name) for name in names])
@@ -80,7 +80,7 @@ class GalleryWorker:
         if not readable:
             raise WorkerError("no_readable_folders", "None of the selected folders could be read")
         self.allowed_files = seen
-        return {"folders": readable, "files": files, "errors": errors, "max_folders": MAX_FOLDERS}
+        return {"folders": readable, "files": files, "errors": errors}
 
     def render(self, params: dict) -> dict:
         name = params.get("path")

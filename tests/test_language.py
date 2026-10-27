@@ -95,13 +95,13 @@ class LanguageUITests(unittest.TestCase):
         self.assertEqual(self.app.language_var.get(), "ko")
         self.app.language_menu.invoke(1)
         self.assertEqual(self.app.language_var.get(), "en")
-        self.assertEqual(self.app.open_button.cget("text"), "Open Folders (max 20, O)")
+        self.assertEqual(self.app.open_button.cget("text"), "Open Folders (O)")
         self.assertEqual(self.app.interval_label.cget("text"), "Seconds:")
         self.assertIn("Select photo folders", self.app.image_label.cget("text"))
-        self.assertIn("Select up to 20 folders", self.app.status_var.get())
+        self.assertIn("Select photo folders", self.app.status_var.get())
         self.app.language_menu.invoke(0)
         self.assertEqual(self.app.language_var.get(), "ko")
-        self.assertEqual(self.app.open_button.cget("text"), STRINGS["ko"]["open_folders"].format(max_folders=20))
+        self.assertEqual(self.app.open_button.cget("text"), STRINGS["ko"]["open_folders"])
 
     def test_preference_restored_on_next_launch(self):
         self.app.set_language("en")
@@ -152,7 +152,7 @@ class LanguageUITests(unittest.TestCase):
             patch.object(gallery.messagebox, "askyesno", return_value=True) as question,
         ):
             self.app.open_folder()
-        self.assertEqual(picker.call_args_list[0].kwargs["title"], "Select Photo Folder (1/20)")
+        self.assertEqual(picker.call_args_list[0].kwargs["title"], "Select Photo Folder (1)")
         self.assertEqual(question.call_args.args[0], "Add Folder")
         self.assertEqual(self.dialogs["showinfo"].call_args.args[0], "Duplicate Folder")
         self.app.load_folders([self.base / "missing"])

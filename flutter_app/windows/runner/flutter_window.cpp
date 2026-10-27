@@ -167,7 +167,7 @@ void FlutterWindow::SetupWindowChannel() {
       DWORD options = 0;
       dialog->GetOptions(&options);
       dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT);
-      std::string title = "Select photo folders (up to 20)";
+      std::string title = "Select photo folders";
       const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr;
       if (args) {
         const auto item = args->find(EncodableValue("title"));

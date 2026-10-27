@@ -7,12 +7,12 @@ import 'package:extended_gallery/backend.dart';
 void main() {
   final executable = Platform.environment['GALLERY_TEST_WORKER'];
   test(
-    'packaged engine accepts twenty folders and rejects twenty-one',
+    'packaged engine accepts forty-five folders without truncation',
     () async {
       final root = await Directory.systemTemp.createTemp('gallery-20-');
       addTearDown(() => root.delete(recursive: true));
       final folders = <String>[];
-      for (var index = 0; index < 21; index++) {
+      for (var index = 0; index < 45; index++) {
         final folder = await Directory('${root.path}/$index').create();
         await File('test/fixtures/photo.png').copy('${folder.path}/photo.png');
         folders.add(folder.path);
@@ -20,19 +20,9 @@ void main() {
       final backend = PythonBackend(executable: executable);
       addTearDown(backend.close);
       await backend.start();
-      final selected = await backend.scan(folders.take(20).toList());
-      expect(selected.folders.length, 20);
-      expect(selected.files.length, 20);
-      await expectLater(
-        backend.scan(folders),
-        throwsA(
-          isA<BackendException>().having(
-            (error) => error.code,
-            'code',
-            'invalid_argument',
-          ),
-        ),
-      );
+      final selected = await backend.scan(folders);
+      expect(selected.folders.length, 45);
+      expect(selected.files.length, 45);
       expect(
         await backend.render(selected.files.last.path, 80, 80),
         isNotEmpty,

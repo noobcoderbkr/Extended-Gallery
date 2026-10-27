@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
-import 'backend.dart';
+enum FolderChoice { add, openAll }
 
-enum FolderChoice { add, openAll, openLatest }
+class FolderSelectionResult {
+  FolderSelectionResult(this.choice, List<String> folders)
+    : folders = List.unmodifiable(folders);
+  final FolderChoice choice;
+  final List<String> folders;
+}
 
 String folderIdentity(String path) =>
     path.replaceAll('\\', '/').replaceFirst(RegExp(r'/+$'), '').toLowerCase();
@@ -29,7 +34,7 @@ class FolderSelectionDialog extends StatefulWidget {
 
 class _FolderSelectionDialogState extends State<FolderSelectionDialog> {
   final _scroll = ScrollController();
-  List<String> get folders => widget.folders;
+  late final List<String> folders = List.of(widget.folders);
   List<String> get latestFolders => widget.latestFolders;
   bool get english => widget.english;
 
@@ -45,7 +50,6 @@ class _FolderSelectionDialogState extends State<FolderSelectionDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final overLimit = folders.length > maxGalleryFolders;
     final latest = latestFolders.map(folderIdentity).toSet();
     final displayFolders = [
       ...folders.where((path) => latest.contains(folderIdentity(path))),
@@ -58,11 +62,11 @@ class _FolderSelectionDialogState extends State<FolderSelectionDialog> {
         children: [
           Expanded(child: Text(t('폴더 열기', 'Open folders'))),
           Text(
-            '${folders.length} / $maxGalleryFolders',
+            t('${folders.length}개', countLabel(folders.length)),
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w400,
-              color: overLimit ? colors.error : colors.onSurfaceVariant,
+              color: colors.onSurfaceVariant,
             ),
           ),
         ],
@@ -76,8 +80,8 @@ class _FolderSelectionDialogState extends State<FolderSelectionDialog> {
           children: [
             Text(
               t(
-                '기존 폴더와 합쳐 열거나, 방금 지정한 폴더만 열 수 있습니다.',
-                'Open all folders together, or replace the list with your latest selection.',
+                '열 폴더를 확인하세요. 목록에서 제거해도 실제 폴더는 삭제되지 않습니다.',
+                'Review the folders to open. Removing a folder from this list does not delete it.',
               ),
               style: TextStyle(
                 fontSize: 13,
@@ -88,8 +92,8 @@ class _FolderSelectionDialogState extends State<FolderSelectionDialog> {
             const SizedBox(height: 14),
             Text(
               t(
-                '방금 지정한 폴더 ${latestFolders.length}개',
-                'Latest selection · ${countLabel(latestFolders.length)}',
+                '선택한 폴더 ${folders.length}개',
+                'Selected · ${countLabel(folders.length)}',
               ),
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
             ),
@@ -158,6 +162,21 @@ class _FolderSelectionDialogState extends State<FolderSelectionDialog> {
                                   ),
                                 ),
                               ),
+                            IconButton(
+                              tooltip: t('목록에서 제거', 'Remove from list'),
+                              onPressed: () => setState(() {
+                                folders.removeWhere(
+                                  (item) =>
+                                      folderIdentity(item) ==
+                                      folderIdentity(path),
+                                );
+                              }),
+                              icon: const Icon(
+                                Icons.close,
+                                size: 18,
+                                color: Color(0xffd32f2f),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -168,27 +187,13 @@ class _FolderSelectionDialogState extends State<FolderSelectionDialog> {
             ),
             const SizedBox(height: 4),
             TextButton.icon(
-              onPressed: folders.length < maxGalleryFolders
-                  ? () => Navigator.pop(context, FolderChoice.add)
-                  : null,
+              onPressed: () => Navigator.pop(
+                context,
+                FolderSelectionResult(FolderChoice.add, folders),
+              ),
               icon: const Icon(Icons.add, size: 18),
               label: Text(t('폴더 추가', 'Add folders')),
             ),
-            if (overLimit)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  t(
-                    '합계가 20개를 넘습니다. 방금 지정한 폴더만 열거나 취소해 주세요.',
-                    'The total exceeds 20 folders. Open only the latest selection or cancel.',
-                  ),
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: colors.error,
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -198,27 +203,12 @@ class _FolderSelectionDialogState extends State<FolderSelectionDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(t('취소', 'Cancel')),
         ),
-        OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            textStyle: const TextStyle(
-              fontFamily: 'Segoe UI',
-              fontFamilyFallback: ['Malgun Gothic'],
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          onPressed: latestFolders.isNotEmpty
-              ? () => Navigator.pop(context, FolderChoice.openLatest)
-              : null,
-          child: Text(t('방금 지정한 폴더만 열기', 'Open latest selection only')),
-        ),
         FilledButton(
-          onPressed: !overLimit && folders.isNotEmpty
-              ? () => Navigator.pop(context, FolderChoice.openAll)
+          onPressed: folders.isNotEmpty
+              ? () => Navigator.pop(
+                  context,
+                  FolderSelectionResult(FolderChoice.openAll, folders),
+                )
               : null,
           child: Text(
             t('${folders.length}개 폴더 열기', 'Open ${countLabel(folders.length)}'),

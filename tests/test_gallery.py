@@ -27,7 +27,7 @@ class FolderTests(unittest.TestCase):
 
     def test_deduplicate_before_applying_limit(self):
         folders = [Path(tempfile.gettempdir()) / f"gallery-{index}" for index in range(21)]
-        expected = [folder.resolve() for folder in folders[:20]]
+        expected = [folder.resolve() for folder in folders]
         self.assertEqual(gallery.normalize_folders([folders[0], *folders]), expected)
 
     def test_resolved_alias_is_not_counted_twice(self):
@@ -71,11 +71,6 @@ class FolderTests(unittest.TestCase):
                         )
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_self_test_rejects_incorrect_folder_limits(self):
-        for limit in (19, 21):
-            with self.subTest(limit=limit), patch("gallery_core.MAX_FOLDERS", limit):
-                with self.assertRaisesRegex(AssertionError, "Limit to 20 unique folders"):
-                    gallery.self_test()
 
 
 class UIWaitTests(unittest.TestCase):
@@ -175,9 +170,9 @@ class GalleryTests(unittest.TestCase):
     def test_loads_twenty_unique_folders(self):
         folders = [self.folder(str(index)) for index in range(21)]
         self.app.load_folders([folders[0], *folders])
-        self.assertEqual(self.app.folders, folders[:20])
-        self.assertEqual(len(self.app.files), 20)
-        self.assertEqual(len(set(self.app.files)), 20)
+        self.assertEqual(self.app.folders, folders)
+        self.assertEqual(len(self.app.files), 21)
+        self.assertEqual(len(set(self.app.files)), 21)
 
     def test_only_corrupt_images_stop_without_recursion_or_repeat_dialogs(self):
         folder = self.folder("broken", names=())
@@ -255,10 +250,10 @@ class GalleryTests(unittest.TestCase):
 
     def test_folder_dialog_deduplicates_and_stops_at_twenty(self):
         folders = [self.folder(str(index)) for index in range(21)]
-        with patch.object(gallery.filedialog, "askdirectory", side_effect=[str(folders[0]), *map(str, folders)]) as dialog, patch.object(gallery.messagebox, "askyesno", return_value=True):
+        with patch.object(gallery.filedialog, "askdirectory", side_effect=[str(folders[0]), *map(str, folders), ""]) as dialog, patch.object(gallery.messagebox, "askyesno", return_value=True):
             self.app.open_folder()
-        self.assertEqual(self.app.folders, folders[:20])
-        self.assertEqual(dialog.call_count, 21)
+        self.assertEqual(self.app.folders, folders)
+        self.assertEqual(dialog.call_count, 23)
         self.info.assert_called_once()
 
     def test_cancelling_first_dialog_keeps_existing_folder(self):

@@ -46,8 +46,8 @@ def run_self_test(app: ModuleType) -> None:
             "Folders must be deduplicated without changing their order",
         )
         folders = [folder / str(index) for index in range(21)]
-        expected = [path.resolve() for path in folders[:20]]
-        require(app.normalize_folders([folders[0], *folders]) == expected, "Limit to 20 unique folders")
+        expected = [path.resolve() for path in folders]
+        require(app.normalize_folders([folders[0], *folders]) == expected, "Keep all unique folders")
     print("self-test OK")
 
 

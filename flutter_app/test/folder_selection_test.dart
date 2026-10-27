@@ -52,26 +52,6 @@ Future<void> finish(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets(
-    'an oversized native batch shows a visible limit message without replacing folders',
-    (tester) async {
-      final controller = await start(
-        tester,
-        batches: [List.generate(21, (i) => 'D:/new/$i')],
-        existing: ['C:/old'],
-        english: true,
-      );
-      final before = (controller.backend as FakeBackend).scans.length;
-      await open(tester, english: true);
-      expect(controller.folders, ['C:/old']);
-      expect((controller.backend as FakeBackend).scans.length, before);
-      expect(
-        find.text('Select no more than 20 folders at once.'),
-        findsOneWidget,
-      );
-      await finish(tester);
-    },
-  );
   testWidgets('open all combines existing and newly selected folders', (
     tester,
   ) async {
@@ -89,24 +69,26 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets(
-    'latest selection replaces the previous list with only the latest batch',
-    (tester) async {
-      final controller = await start(
-        tester,
-        batches: [
-          ['D:/new-a', 'D:/new-b'],
-        ],
-        existing: ['C:/old'],
-        english: true,
-      );
-      await open(tester, english: true);
-      await tester.tap(find.text('Open latest selection only'));
-      await tester.pumpAndSettle();
-      expect(controller.folders, ['D:/new-a', 'D:/new-b']);
-      await finish(tester);
-    },
-  );
+  testWidgets('remove excludes a folder and latest-only action is absent', (
+    tester,
+  ) async {
+    final controller = await start(
+      tester,
+      batches: [
+        ['D:/new-a', 'D:/new-b'],
+      ],
+      existing: ['C:/old'],
+      english: true,
+    );
+    await open(tester, english: true);
+    expect(find.text('Open latest selection only'), findsNothing);
+    await tester.tap(find.byTooltip('Remove from list').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open 2 folders'));
+    await tester.pumpAndSettle();
+    expect(controller.folders, ['D:/new-a', 'D:/new-b']);
+    await finish(tester);
+  });
 
   testWidgets(
     'cancel keeps the previous folders and resumes previous playback',
@@ -121,6 +103,8 @@ void main() {
       controller.togglePlayback();
       final before = (controller.backend as FakeBackend).scans.length;
       await open(tester);
+      await tester.tap(find.byTooltip('목록에서 제거').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('취소'));
       await tester.pumpAndSettle();
       expect(controller.folders, ['C:/old']);
@@ -170,11 +154,11 @@ void main() {
         english: english,
       );
       await open(tester, english: english);
-      expect(find.text('20 / 20'), findsOneWidget);
+      expect(find.text(english ? '20 folders' : '20개'), findsOneWidget);
       final add = tester.widget<TextButton>(
         find.widgetWithText(TextButton, english ? 'Add folders' : '폴더 추가'),
       );
-      expect(add.onPressed, isNull);
+      expect(add.onPressed, isNotNull);
       await tester.tap(find.text(english ? 'Open 20 folders' : '20개 폴더 열기'));
       await tester.pumpAndSettle();
       expect(controller.folders, folders);
@@ -182,27 +166,70 @@ void main() {
     });
   }
 
+  testWidgets('more than twenty folders can be combined and opened', (
+    tester,
+  ) async {
+    final old = List.generate(25, (i) => 'C:/old/$i');
+    final added = List.generate(30, (i) => 'D:/new/$i');
+    final controller = await start(
+      tester,
+      existing: old,
+      batches: [added],
+      english: true,
+    );
+    await open(tester, english: true);
+    await tester.tap(find.text('Open 55 folders'));
+    await tester.pumpAndSettle();
+    expect(controller.folders, [...old, ...added]);
+    await finish(tester);
+  });
+
+  testWidgets('interval arrows change the value by one second', (tester) async {
+    final controller = await start(tester, existing: ['C:/old'], batches: []);
+    controller.setInterval(3);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('1초 늘리기'));
+    await tester.pumpAndSettle();
+    expect(controller.interval, 4);
+    await tester.tap(find.byTooltip('1초 줄이기'));
+    await tester.pumpAndSettle();
+    expect(controller.interval, 3);
+    await finish(tester);
+  });
+
   testWidgets(
-    'over the cumulative limit disables open all but permits replacement',
+    'removal survives adding another batch and empty list cannot open',
     (tester) async {
-      final old = List.generate(20, (i) => 'C:/old/$i');
       final controller = await start(
         tester,
+        existing: ['C:/old'],
         batches: [
           ['D:/new'],
+          ['E:/extra'],
+          [],
         ],
-        existing: old,
-        english: true,
       );
-      await open(tester, english: true);
-      final all = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Open 21 folders'),
-      );
-      expect(all.onPressed, isNull);
-      expect(controller.folders, old);
-      await tester.tap(find.text('Open latest selection only'));
+      await open(tester);
+      await tester.tap(find.byTooltip('목록에서 제거').last);
       await tester.pumpAndSettle();
-      expect(controller.folders, ['D:/new']);
+      await tester.tap(find.text('폴더 추가'));
+      await tester.pumpAndSettle();
+      expect(find.text('2개 폴더 열기'), findsOneWidget);
+      await tester.tap(find.byTooltip('목록에서 제거').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('목록에서 제거').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '0개 폴더 열기'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('폴더 추가'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+      expect(controller.folders, ['C:/old']);
       await finish(tester);
     },
   );

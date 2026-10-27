@@ -34,7 +34,7 @@ class FakeBackend implements GalleryBackend {
   Future<GallerySelection> scan(List<String> folders) async {
     scans.add(List.of(folders));
     if (failScan) throw const BackendException('folders', 'Unavailable');
-    return GallerySelection(folders.take(maxGalleryFolders).toList(), files, 0);
+    return GallerySelection(List.of(folders), files, 0);
   }
 
   @override

@@ -117,9 +117,7 @@ class _GalleryHomeState extends State<GalleryHome> {
     await c.connect();
     if (!mounted) return;
     if (widget.initialFolders.isNotEmpty) {
-      await c.loadFolders(
-        widget.initialFolders.take(maxGalleryFolders).toList(),
-      );
+      await c.loadFolders(widget.initialFolders);
     }
     if (widget.diagnosticReport != null) {
       await _startupFinished.future;
@@ -203,31 +201,19 @@ class _GalleryHomeState extends State<GalleryHome> {
       while (mounted && !_closing) {
         if (pickMore) {
           final batch = await widget.bridge.chooseFolders(
-            t(
-              '사진 폴더 지정 (최대 $maxGalleryFolders개)',
-              'Select photo folders (up to $maxGalleryFolders)',
-            ),
+            t('사진 폴더 지정', 'Select photo folders'),
           );
           if (!mounted || _closing) return;
           if (batch.isEmpty) {
             if (latest.isEmpty) return;
           } else {
             final uniqueBatch = uniqueFolderPaths(batch);
-            if (uniqueBatch.length > maxGalleryFolders) {
-              _notice(
-                t(
-                  '한 번에 최대 $maxGalleryFolders개 폴더를 지정해 주세요.',
-                  'Select no more than $maxGalleryFolders folders at once.',
-                ),
-              );
-              return;
-            }
             latest = uniqueBatch;
             selected = uniqueFolderPaths([...selected, ...latest]);
           }
         }
         if (!mounted) return;
-        final choice = await showDialog<FolderChoice>(
+        final choice = await showDialog<FolderSelectionResult>(
           context: context,
           builder: (_) => FolderSelectionDialog(
             folders: selected,
@@ -236,12 +222,13 @@ class _GalleryHomeState extends State<GalleryHome> {
           ),
         );
         if (!mounted || choice == null) return;
-        if (choice == FolderChoice.add) {
+        selected = List.of(choice.folders);
+        if (choice.choice == FolderChoice.add) {
           pickMore = true;
           continue;
         }
-        final chosen = choice == FolderChoice.openLatest ? latest : selected;
-        if (chosen.isEmpty || chosen.length > maxGalleryFolders) {
+        final chosen = selected;
+        if (chosen.isEmpty) {
           pickMore = false;
           continue;
         }
@@ -315,6 +302,13 @@ class _GalleryHomeState extends State<GalleryHome> {
     if (starting) await _setFullscreen(true);
   }
 
+  void _stepInterval(int delta) {
+    c.setInterval(
+      (double.tryParse(_intervalText.text.trim()) ?? c.interval) + delta,
+    );
+    _intervalText.text = _formatInterval();
+  }
+
   void _commitInterval() {
     c.setInterval(double.tryParse(_intervalText.text.trim()) ?? 3);
     _intervalText.text = _formatInterval();
@@ -335,6 +329,11 @@ class _GalleryHomeState extends State<GalleryHome> {
     }
     if (_intervalFocus.hasFocus &&
         event.logicalKey != LogicalKeyboardKey.escape) {
+      if (event.logicalKey == LogicalKeyboardKey.arrowUp ||
+          event.logicalKey == LogicalKeyboardKey.arrowDown) {
+        _stepInterval(event.logicalKey == LogicalKeyboardKey.arrowUp ? 1 : -1);
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
@@ -389,7 +388,7 @@ class _GalleryHomeState extends State<GalleryHome> {
               showLicensePage(
                 context: context,
                 applicationName: 'Extended Gallery',
-                applicationVersion: '2.2.0',
+                applicationVersion: '0.1.0',
                 applicationLegalese: 'Copyright © 2026 noobcoderbkr.',
               );
             },
@@ -719,8 +718,8 @@ class _GalleryHomeState extends State<GalleryHome> {
                       'Reconnect, or check that the app folder is complete.',
                     )
                   : t(
-                      '최대 20개 폴더를 하나의 슬라이드쇼로.',
-                      'Up to 20 folders. One slideshow.',
+                      '여러 폴더의 사진을 하나의 슬라이드쇼로.',
+                      'All your folders. One slideshow.',
                     ),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, height: 1.6, color: _muted),
@@ -792,6 +791,20 @@ class _GalleryHomeState extends State<GalleryHome> {
         style: const TextStyle(fontSize: 11, color: GalleryStyle.secondary),
       ),
     ],
+  );
+
+  Widget _intervalArrow(int delta, IconData icon) => SizedBox(
+    height: 18,
+    width: 26,
+    child: IconButton(
+      tooltip: delta > 0
+          ? t('1초 늘리기', 'Increase by 1 second')
+          : t('1초 줄이기', 'Decrease by 1 second'),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(),
+      onPressed: () => _stepInterval(delta),
+      icon: Icon(icon, size: 18),
+    ),
   );
 
   Widget _footer() => Container(
@@ -898,7 +911,7 @@ class _GalleryHomeState extends State<GalleryHome> {
                     ),
                     const SizedBox(width: 8),
                     SizedBox(
-                      width: 66,
+                      width: 94,
                       child: TextField(
                         focusNode: _intervalFocus,
                         controller: _intervalText,
@@ -915,6 +928,16 @@ class _GalleryHomeState extends State<GalleryHome> {
                         decoration: InputDecoration(
                           semanticCounterText: t('사진 표시 간격', 'Photo interval'),
                           isDense: true,
+                          suffixIconConstraints: const BoxConstraints.tightFor(
+                            width: 26,
+                            height: 36,
+                          ),
+                          suffixIcon: Column(
+                            children: [
+                              _intervalArrow(1, Icons.keyboard_arrow_up),
+                              _intervalArrow(-1, Icons.keyboard_arrow_down),
+                            ],
+                          ),
                           suffixText: t('초', 's'),
                           suffixStyle: TextStyle(fontSize: 11, color: _muted),
                           contentPadding: const EdgeInsets.symmetric(
