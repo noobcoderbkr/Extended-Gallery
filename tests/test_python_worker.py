@@ -36,6 +36,34 @@ class WorkerTests(unittest.TestCase):
     def select(self, *folders):
         return self.worker.dispatch("scan", {"folders": [str(folder) for folder in folders]})
 
+    def test_scan_keeps_sorted_photo_names_and_ignores_non_images(self):
+        folder = self.root / "사진 폴더"
+        folder.mkdir()
+        for name in ("Z.JPG", "a.PNG", "notes.txt"):
+            (folder / name).touch()
+        nested = folder / "nested.jpg"
+        nested.mkdir()
+        (nested / "hidden.jpg").touch()
+        (folder / ".jpg").touch()
+        result = self.select(folder, self.root / "missing")
+        self.assertEqual([entry["name"] for entry in result["files"]], ["a.PNG", "Z.JPG"])
+        self.assertEqual(result["files"][0]["path"], str((folder / "a.PNG").resolve()))
+        self.assertEqual(len(result["errors"]), 1)
+
+    def test_scan_resolves_file_links_and_deduplicates_their_targets(self):
+        image = self.root / "original.png"
+        Image.new("RGB", (8, 8)).save(image)
+        try:
+            (self.root / "alias.png").symlink_to(image)
+            (self.root / "broken.png").symlink_to(self.root / "missing")
+        except OSError as exc:
+            self.skipTest(f"Creating file links is unavailable: {exc}")
+        selected = self.select(self.root)
+        self.assertEqual(selected["files"], [{"path": str(image.resolve()), "name": "alias.png"}])
+        self.assertEqual(self.worker.render({
+            "path": selected["files"][0]["path"], "width": 8, "height": 8,
+        })["width"], 8)
+
     def test_render_requires_explicit_folder_selection(self):
         image = self.root / "photo.png"
         Image.new("RGB", (4, 6), "red").save(image)
