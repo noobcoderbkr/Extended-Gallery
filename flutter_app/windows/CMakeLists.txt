@@ -107,6 +107,25 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
 
+# The Dart implementation also supports builds without the Rust toolchain.
+find_program(GALLERY_CARGO NAMES cargo HINTS "$ENV{CARGO_HOME}/bin")
+if(GALLERY_CARGO AND FLUTTER_TARGET_PLATFORM STREQUAL "windows-x64")
+  set(MOTION_CRATE "${CMAKE_CURRENT_SOURCE_DIR}/../../native_motion")
+  set(MOTION_BUILD "${CMAKE_CURRENT_BINARY_DIR}/gallery_motion")
+  set(MOTION_DLL "${MOTION_BUILD}/x86_64-pc-windows-msvc/release/gallery_motion.dll")
+  add_custom_command(OUTPUT "${MOTION_DLL}"
+    COMMAND "${GALLERY_CARGO}" build --release --offline --locked
+      --target x86_64-pc-windows-msvc --target-dir "${MOTION_BUILD}"
+      --manifest-path "${MOTION_CRATE}/Cargo.toml"
+    DEPENDS "${MOTION_CRATE}/Cargo.toml" "${MOTION_CRATE}/Cargo.lock"
+      "${MOTION_CRATE}/src/lib.rs"
+    VERBATIM)
+  add_custom_target(gallery_motion DEPENDS "${MOTION_DLL}")
+  add_dependencies(${BINARY_NAME} gallery_motion)
+  install(FILES "${MOTION_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
+
 # The worker is built separately and runs without a Python installation.
 set(GALLERY_BACKEND_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../python_worker/dist/gallery_worker")
 if(EXISTS "${GALLERY_BACKEND_DIR}/gallery_worker.exe")

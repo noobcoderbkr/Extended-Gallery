@@ -17,6 +17,40 @@ class FolderTestWindow extends WindowBridge {
 }
 
 void main() {
+  testWidgets('SR1 panel starts off and keeps emergency stop visible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(720, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = GalleryController(FakeBackend());
+    await tester.pumpWidget(
+      GalleryApplication(controller: controller, desktopIntegration: false),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('더 보기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SR1 자동 제어'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+    final stop = find.widgetWithText(FilledButton, '비상정지');
+    final initialPosition = tester.getCenter(stop);
+    await tester.drag(find.byType(ListView), const Offset(0, -750));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(stop), initialPosition);
+    await tester.tap(stop);
+    await tester.pumpAndSettle();
+    expect(find.text('안전 확인 후 수동 재개'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('fullscreen chrome hides without moving or resizing the photo', (
     tester,
   ) async {

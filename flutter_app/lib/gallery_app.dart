@@ -10,6 +10,9 @@ import 'backend.dart';
 import 'gallery_controller.dart';
 import 'folder_selection_dialog.dart';
 import 'gallery_design.dart';
+import 'native_motion.dart';
+import 'sr1_controller.dart';
+import 'sr1_panel.dart';
 import 'window_bridge.dart';
 
 Future<void> main(List<String> arguments) async {
@@ -94,6 +97,8 @@ class GalleryHome extends StatefulWidget {
 
 class _GalleryHomeState extends State<GalleryHome> {
   GalleryController get c => widget.controller;
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  late final Sr1Controller _sr1;
   final _intervalFocus = FocusNode();
   final _intervalText = TextEditingController(text: '3');
   final _keyboardFocus = FocusNode();
@@ -109,6 +114,7 @@ class _GalleryHomeState extends State<GalleryHome> {
   @override
   void initState() {
     super.initState();
+    _sr1 = Sr1Controller(c);
     if (widget.desktopIntegration) widget.bridge.onClose(_close);
     WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
   }
@@ -160,6 +166,13 @@ class _GalleryHomeState extends State<GalleryHome> {
       await c.setLanguage('ko');
       await _setFullscreen(true);
       await Future<void>.delayed(const Duration(milliseconds: 150));
+      _scaffoldKey.currentState!.openEndDrawer();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final scaffold = _scaffoldKey.currentState!;
+      if (!scaffold.isEndDrawerOpen || _sr1.enabled || _sr1.connected) {
+        throw StateError('SR1 panel did not open in its safe default state');
+      }
+      scaffold.closeEndDrawer();
       await _setFullscreen(false);
       c.pause();
       result.addAll({
@@ -170,6 +183,8 @@ class _GalleryHomeState extends State<GalleryHome> {
         'fullscreen': true,
         'window_icon': true,
         'startup_animation': true,
+        'sr1_panel': true,
+        'motion_engine': NativeMotion.instance == null ? 'dart' : 'rust',
       });
     } catch (error) {
       code = 1;
@@ -184,6 +199,7 @@ class _GalleryHomeState extends State<GalleryHome> {
     if (_closing) return;
     _closing = true;
     _hideTimer?.cancel();
+    await _sr1.stop();
     await c.close();
     if (widget.desktopIntegration) await widget.bridge.destroy();
   }
@@ -388,7 +404,7 @@ class _GalleryHomeState extends State<GalleryHome> {
               showLicensePage(
                 context: context,
                 applicationName: 'Extended Gallery',
-                applicationVersion: '0.1.0',
+                applicationVersion: '0.2.0',
                 applicationLegalese: 'Copyright © 2026 noobcoderbkr.',
               );
             },
@@ -410,6 +426,7 @@ class _GalleryHomeState extends State<GalleryHome> {
     _intervalFocus.dispose();
     _intervalText.dispose();
     _keyboardFocus.dispose();
+    _sr1.dispose();
     c.dispose();
     super.dispose();
   }
@@ -432,6 +449,8 @@ class _GalleryHomeState extends State<GalleryHome> {
         builder: (context, _) => Theme(
           data: GalleryStyle.theme(dark: _fullscreen),
           child: Scaffold(
+            key: _scaffoldKey,
+            endDrawer: Sr1Panel(controller: _sr1),
             body: SafeArea(
               child: Stack(
                 fit: StackFit.expand,
@@ -532,13 +551,26 @@ class _GalleryHomeState extends State<GalleryHome> {
           tooltip: t('더 보기', 'More'),
           icon: const Icon(Icons.more_horiz, size: 22),
           onSelected: (value) {
-            if (value == 'license') {
+            if (value == 'sr1') {
+              _scaffoldKey.currentState?.openEndDrawer();
+            } else if (value == 'license') {
               unawaited(_license());
             } else {
               unawaited(c.setLanguage(value));
             }
           },
           itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'sr1',
+              child: Row(
+                children: [
+                  const Icon(Icons.tune_rounded, size: 19),
+                  const SizedBox(width: 10),
+                  Text(t('SR1 자동 제어', 'SR1 automatic control')),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
             CheckedPopupMenuItem(
               value: 'ko',
               checked: c.language == 'ko',
@@ -847,7 +879,18 @@ class _GalleryHomeState extends State<GalleryHome> {
             ],
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            minHeight: 3,
+            value: (c.position + 1) / c.files.length,
+            color: _muted,
+            backgroundColor: _rule,
+            semanticsLabel: t('갤러리 진행', 'Gallery progress'),
+          ),
+        ),
+        const SizedBox(height: 5),
         Row(
           children: [
             Expanded(

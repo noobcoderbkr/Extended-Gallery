@@ -26,6 +26,7 @@ class GalleryController extends ChangeNotifier {
   final failed = <String>{};
   final _cache = <String, Uint8List>{};
   Uint8List? image;
+  String? displayedPath;
   String language = 'ko';
   String? problem;
   int folderWarnings = 0;
@@ -101,6 +102,7 @@ class GalleryController extends ChangeNotifier {
       failed.clear();
       _cache.clear();
       image = null;
+      displayedPath = null;
       position = 0;
       if (files.isEmpty) problem = 'empty';
     } catch (_) {
@@ -166,6 +168,7 @@ class GalleryController extends ChangeNotifier {
             _cache.remove(_cache.keys.first);
           }
           image = bytes;
+          displayedPath = file.path;
           _loadedGeneration = generation;
           busy = false;
           if (problem != 'settings' && problem != 'folders') problem = null;
@@ -191,6 +194,7 @@ class GalleryController extends ChangeNotifier {
           ++attempts;
           if (failed.length >= files.length || attempts >= order.length) {
             image = null;
+            displayedPath = null;
             playing = false;
             busy = false;
             problem = 'unreadable';

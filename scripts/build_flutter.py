@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,11 @@ def run(command: list[str], *, cwd: Path = ROOT, env: dict | None = None) -> Non
 def build(flutter: str, *, skip_install: bool = False, skip_tests: bool = False) -> Path:
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13):
         raise RuntimeError("Use Windows x64 and CPython 3.13 to build this distribution")
+    manifest = (APP / "pubspec.yaml").read_text(encoding="utf-8")
+    app_version = re.search(r"^version:\s*(\d+\.\d+\.\d+)\+\d+\s*$", manifest, re.MULTILINE)
+    if app_version is None:
+        raise RuntimeError("Flutter version and build number are missing")
+    app_version = app_version[1]
     dist = ROOT / "dist_flutter"
     dist.mkdir(exist_ok=True)
     env = dict(os.environ)
@@ -32,9 +38,11 @@ def build(flutter: str, *, skip_install: bool = False, skip_tests: bool = False)
     # Exclude unrelated application DLL directories inherited from the shell.
     windows = Path(os.environ["SystemRoot"])
     git = shutil.which("git")
+    cargo = shutil.which("cargo")
     env["PATH"] = os.pathsep.join(str(p) for p in [
         Path(flutter).parent, Path(sys.executable).parent, Path(sys.base_prefix),
         Path(sys.base_prefix) / "DLLs", Path(git).parent if git else windows / "System32",
+        Path(cargo).parent if cargo else windows / "System32",
         windows / "System32", windows, windows / "System32/WindowsPowerShell/v1.0",
     ])
     version = json.loads(subprocess.check_output([flutter, "--version", "--machine"], env=env, text=True))
@@ -78,7 +86,7 @@ def build(flutter: str, *, skip_install: bool = False, skip_tests: bool = False)
         shutil.copytree(ROOT / "third_party_licenses", stage / "third_party_licenses")
         shutil.copyfile(ROOT / "THIRD_PARTY_NOTICES.md", stage / "THIRD_PARTY_NOTICES.md")
         (stage / "README.txt").write_text(
-            "Extended Gallery 0.1.0 - Flutter + local Python\n\n"
+            f"Extended Gallery {app_version} - Flutter + local Python\n\n"
             "ZIP을 모두 압축 해제한 뒤 ExtendedGallery.exe를 실행하세요.\n"
             "Python 별도 설치는 필요 없습니다. backend와 data 폴더를 함께 유지하세요.\n"
             "O: 폴더 열기 / Space: 재생·일시정지 / 방향키: 사진 이동 / F, Esc: 전체화면\n\n"
@@ -109,7 +117,7 @@ def build(flutter: str, *, skip_install: bool = False, skip_tests: bool = False)
         results = json.loads(report.read_text(encoding="utf-8"))
         if results.get("status") != "ok" or results.get("backend") != "bundled-python":
             raise RuntimeError(f"Bundled application diagnostic failed: {results}")
-        info = {"application": "Extended Gallery", "version": "0.1.0", "platform": "Windows x64",
+        info = {"application": "Extended Gallery", "version": app_version, "platform": "Windows x64",
                 "architecture": "Flutter UI + bundled local Python worker over stdio JSON",
                 "flutter": version["frameworkVersion"], "flutter_revision": version["frameworkRevision"],
                 "python": sys.version.split()[0], "pillow": "13.0.0", "pyinstaller": "6.22.3",

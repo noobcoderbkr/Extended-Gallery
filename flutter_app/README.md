@@ -15,3 +15,17 @@ The release app uses only its bundled `backend/gallery_worker.exe`. Keep the
 entire distribution together. Flutter owns the UI and slideshow state; the
 Python worker imports the existing image pipeline and communicates over local
 stdio pipes. No HTTP service or Python installation is needed by end users.
+
+## SR1 image context in 0.2.0
+
+Open **SR1 automatic control** from the gallery menu. The analysis cards show
+the nominal BPM and stroke endpoints within the selected range. Local WD Tagger
+confidence scores weight posture, framing and motion cues, while the current
+image and the next image are analyzed in the background. The selected limits
+still control playback, and automatic movement stays off by default.
+
+Set `WD_IMAGE_TAGGER_DIR` to the local WD Tagger folder containing
+`tagger.py` and the `models` directory. Set
+`WD_IMAGE_TAGGER_PYTHON` to the Python executable with the tagger's
+dependencies. The optional Windows x64 Rust waveform library is included when
+Cargo is available during the Flutter build.
