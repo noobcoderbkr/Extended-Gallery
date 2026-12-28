@@ -45,9 +45,9 @@ def run_self_test(app: ModuleType) -> None:
             [p.name for p in app.list_images_from_folders([extra, extra, folder])] == ["c.bmp", "a.png", "b.JPG"],
             "Folders must be deduplicated without changing their order",
         )
-        folders = [folder / str(index) for index in range(6)]
-        expected = [path.resolve() for path in folders[:5]]
-        require(app.normalize_folders([folders[0], *folders]) == expected, "Limit to five unique folders")
+        folders = [folder / str(index) for index in range(21)]
+        expected = [path.resolve() for path in folders]
+        require(app.normalize_folders([folders[0], *folders]) == expected, "Keep all unique folders")
     print("self-test OK")
 
 

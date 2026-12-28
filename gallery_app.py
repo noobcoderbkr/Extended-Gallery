@@ -12,7 +12,7 @@ from tkinter import filedialog, messagebox
 from PIL import Image, ImageOps, ImageTk
 
 from gallery_core import (
-    DEFAULT_INTERVAL, MAX_FOLDERS, MAX_INTERVAL, MIN_INTERVAL,
+    DEFAULT_INTERVAL, MAX_INTERVAL, MIN_INTERVAL,
     build_order, format_interval, list_images, list_images_from_folders,
     normalize_folder, normalize_folders, parse_interval_seconds,
 )
@@ -70,7 +70,6 @@ class GalleryApp:
         self._apply_language()
 
     def _text(self, key: str, **values: object) -> str:
-        values.setdefault("max_folders", MAX_FOLDERS)
         return translate(self.language_var.get(), key, **values)
 
     def _build_menu(self) -> None:
@@ -268,7 +267,7 @@ class GalleryApp:
         selected_keys: set[Path] = set()
         initial_dir = str(self.folders[-1]) if self.folders else None
 
-        while len(selected_folders) < MAX_FOLDERS:
+        while True:
             dialog_options = {
                 "title": self._text("select_folder", number=len(selected_folders) + 1),
                 "parent": self.root,
@@ -290,8 +289,6 @@ class GalleryApp:
             selected_keys.add(folder)
             initial_dir = str(folder)
 
-            if len(selected_folders) >= MAX_FOLDERS:
-                break
             if not messagebox.askyesno(
                 self._text("add_folder_title"),
                 self._text("add_folder_message", count=len(selected_folders)), parent=self.root,
@@ -767,7 +764,7 @@ def smoke_test_gui() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="View photos from up to five folders.")
+    parser = argparse.ArgumentParser(description="View photos from multiple folders.")
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument("--self-test", action="store_true")
     checks.add_argument("--smoke-test-gui", action="store_true")

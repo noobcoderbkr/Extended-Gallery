@@ -18,7 +18,6 @@ IMAGE_EXTENSIONS = {
 DEFAULT_INTERVAL = 3.0
 MIN_INTERVAL = 1.0
 MAX_INTERVAL = 3600.0
-MAX_FOLDERS = 5
 
 
 def list_images(folder: Path) -> list[Path]:
@@ -43,8 +42,6 @@ def normalize_folders(folders: list[Path]) -> list[Path]:
         if folder not in seen:
             selected.append(folder)
             seen.add(folder)
-        if len(selected) == MAX_FOLDERS:
-            break
     return selected
 
 
