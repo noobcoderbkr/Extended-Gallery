@@ -5,6 +5,8 @@ import base64
 import io
 import json
 import math
+import os
+import stat
 import sys
 from pathlib import Path
 
@@ -13,7 +15,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from PIL import Image, __version__ as pillow_version
-from gallery_core import list_images, normalize_folders
+from gallery_core import IMAGE_EXTENSIONS, normalize_folders
 from gallery_i18n import LANGUAGES, load_language, save_language, settings_file
 from gallery_images import prepare_image
 
@@ -26,6 +28,32 @@ class WorkerError(Exception):
     def __init__(self, code: str, message: str):
         self.code = code
         super().__init__(message)
+
+
+def scan_folder(folder: Path) -> list[tuple[str, Path]]:
+    """Read immediate children of a normalized folder in filename order."""
+    photos = []
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if Path(entry.name).suffix.lower() not in IMAGE_EXTENSIONS:
+                continue
+            if not entry.is_file():
+                continue
+            path = folder / entry.name
+            try:
+                # Windows returns attributes with the directory entry. Resolve
+                # reparse points (including links) individually; ordinary
+                # entries already have their canonical parent and actual name.
+                is_alias = entry.is_symlink()
+                if os.name == "nt" and not is_alias:
+                    attributes = entry.stat(follow_symlinks=False).st_file_attributes
+                    is_alias = bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                if is_alias:
+                    path = path.resolve(strict=True)
+            except OSError:
+                continue
+            photos.append((entry.name, path))
+    return sorted(photos, key=lambda photo: photo[0].lower())
 
 
 class GalleryWorker:
@@ -64,19 +92,15 @@ class GalleryWorker:
         seen: set[Path] = set()
         for folder in folders:
             try:
-                paths = list_images(folder)
+                photos = scan_folder(folder)
             except OSError:
                 errors.append({"folder": str(folder), "message": "Folder could not be read"})
                 continue
             readable.append(str(folder))
-            for path in paths:
-                try:
-                    resolved = path.resolve(strict=True)
-                except OSError:
-                    continue
+            for name, resolved in photos:
                 if resolved not in seen:
                     seen.add(resolved)
-                    files.append({"path": str(resolved), "name": path.name})
+                    files.append({"path": str(resolved), "name": name})
         if not readable:
             raise WorkerError("no_readable_folders", "None of the selected folders could be read")
         self.allowed_files = seen
