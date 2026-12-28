@@ -1,12 +1,34 @@
 # Extended Gallery
 
-<img src="https://raw.githubusercontent.com/noobcoderbkr/Extended-Gallery/30a48911b178099e452bf700dd00bad610607cd6/flutter_app/assets/brand/logo.png" width="64" height="64" alt="Extended Gallery 로고">
+<img src="flutter_app/assets/brand/logo.png" width="64" height="64" alt="Extended Gallery 로고">
+
+[![Latest Release](https://img.shields.io/github/v/release/noobcoderbkr/Extended-Gallery?style=flat-square)](https://github.com/noobcoderbkr/Extended-Gallery/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/noobcoderbkr/Extended-Gallery/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/noobcoderbkr/Extended-Gallery/actions/workflows/ci.yml)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square)
+![Stack](https://img.shields.io/badge/stack-Flutter%20%7C%20Python%2FPillow-02569B?style=flat-square)
 
 **한국어** | [English](README.en.md)
 
 여러 폴더에 나뉜 사진을 하나의 슬라이드쇼로 감상하는 Windows용 사진 뷰어입니다.
 
 **[Windows EXE 다운로드](https://github.com/noobcoderbkr/Extended-Gallery/releases/latest/download/ExtendedGallery.exe)** · [Release 안내](https://github.com/noobcoderbkr/Extended-Gallery/releases/latest)
+
+## 아키텍처
+
+```mermaid
+flowchart LR
+    UI["Flutter Desktop UI (Dart)"] <-->|"stdin/stdout JSON lines"| W["Local Python Worker"]
+    W --> P["Pillow Decode & Downsample"]
+    P -->|"Viewport-sized PNG (memory)"| UI
+```
+
+Flutter가 창·단축키·재생 상태를 담당하고, `python_worker/gallery_worker.py`가 로컬 자식 프로세스로 동작하며 TIFF/EXIF 보정 및 다운샘플링을 처리합니다. 로컬호스트 포트나 외부 서버·API 키를 사용하지 않습니다.
+
+## 엔지니어링 하이라이트
+
+- **대량 폴더 스캔 약 9.7배 가속**: 일반 파일에 대해 디렉터리 엔트리를 재사용하고 심볼릭 링크·Windows reparse point만 개별 해석하도록 개선해, **25개 폴더(사진 10,000장 + 기타 2,000파일)** Windows 스캔 중앙값을 **1.1115 s → 0.1143 s**로 단축했습니다.
+- **자동 검증**: Python 테스트 **59개**, Flutter 테스트 **25개**, 정적 분석, Windows 패키징 및 단독 EXE 스모크 테스트(실행/임시 파일 정리) 통과 *(파일 심볼릭 링크 테스트 1건은 OS 권한상 건너뜀)*.
+- **오프라인 단독 배포**: Python 설치·ZIP 압축 해제 없이 실행되는 Windows x64 단독 `ExtendedGallery.exe`를 제공합니다.
 
 ## 다운로드 및 실행
 
@@ -32,13 +54,10 @@ Windows x64용입니다. Python 설치나 ZIP 압축 해제, 별도 `backend`·`
 1. **폴더 열기**를 누르거나 `O` 키를 누릅니다.
 2. 사진 폴더를 선택합니다. 다른 위치의 폴더도 열려면 **폴더 추가**를 선택합니다.
 3. **n개 폴더 열기**를 누르면 기존 폴더와 새로 지정한 폴더를 합쳐 엽니다.
-   **각 폴더 옆 × 버튼**으로 목록에서 제거할 수 있습니다. 실제 폴더는 삭제되지 않으며, **취소**하면 기존 목록이 유지됩니다.
-   **취소**하면 재생 상태도 유지합니다.
+   **각 폴더 옆 × 버튼**으로 목록에서 제거할 수 있습니다. 실제 폴더는 삭제되지 않으며, **취소**하면 기존 목록과 재생 상태가 유지됩니다.
 4. 재생 버튼이나 `Space`로 슬라이드쇼를 시작합니다. 시작하면 전체화면으로 전환됩니다.
 
 사진은 폴더 선택 순서대로 합치며, 각 폴더 안에서는 파일명 순으로 표시합니다. 전체화면에서 마우스를 움직이거나 `Tab`을 누르면 숨겨진 조작부가 다시 나타납니다.
-
-폴더 선택창에서 방금 지정한 항목을 먼저 보여줍니다. 폴더 개수에는 제한이 없으며, 각 폴더 옆 빨간 × 버튼으로 목록에서 제거할 수 있습니다.
 
 ### 언어와 라이선스 메뉴
 
@@ -65,27 +84,27 @@ Windows x64용입니다. Python 설치나 ZIP 압축 해제, 별도 `backend`·`
 
 ## 소스와 개발자용 빌드
 
-배포 앱은 Flutter/Dart 화면과 로컬 Python/Pillow 이미지 엔진으로 구성됩니다. 현재 배포 앱의 소스는 **[feature/flutter-python-desktop 브랜치](https://github.com/noobcoderbkr/Extended-Gallery/tree/feature/flutter-python-desktop)**에 있습니다. `main`의 `gallery_app.py`는 기존 Tkinter 버전입니다.
+배포 앱은 `main` 브랜치의 Flutter/Dart 화면(`flutter_app/`)과 로컬 Python/Pillow 이미지 엔진(`python_worker/`)으로 구성됩니다. 기존 Tkinter 버전은 `gallery_app.py`로 함께 보존되어 있습니다.
 
-Windows x64, Flutter **3.47.8**, CPython **3.13 x64**, Visual Studio의 **Desktop development with C++** 도구가 필요합니다. Flutter 명령을 사용할 수 있는 개발 환경에서 실행하세요.
+Windows x64, Flutter **3.47.8**, CPython **3.13 x64**, Visual Studio의 **Desktop development with C++** 도구가 필요합니다.
 
 ```powershell
-git clone --branch feature/flutter-python-desktop --single-branch https://github.com/noobcoderbkr/Extended-Gallery.git
+git clone https://github.com/noobcoderbkr/Extended-Gallery.git
 cd Extended-Gallery
 python -m venv .venv
 .\.venv\Scripts\python.exe scripts\build_flutter.py
 .\.venv\Scripts\python.exe scripts\build_single_exe.py
 ```
 
-최종 단일 파일은 `dist_single/ExtendedGallery.exe`입니다. `dist_flutter/`의 ZIP은 단일 EXE를 만드는 중간 배포 묶음입니다. 첫 번째 빌드 스크립트는 Python 회귀 테스트, Flutter 정적 분석·테스트와 실제 앱 진단을 실행합니다. 두 번째 스크립트는 단독 실행과 임시 파일 정리를 검사합니다.
+최종 단일 파일은 `dist_single/ExtendedGallery.exe`입니다. `dist_flutter/`의 ZIP은 단독 EXE를 만드는 중간 배포 묶음입니다.
 
-- [Flutter/Python 구조와 개발 안내](https://github.com/noobcoderbkr/Extended-Gallery/blob/feature/flutter-python-desktop/docs/FLUTTER_PYTHON.md)
-- [디자인과 로고 원본](https://github.com/noobcoderbkr/Extended-Gallery/blob/feature/flutter-python-desktop/docs/DESIGN.md)
+- [Flutter/Python 구조와 개발 안내](docs/FLUTTER_PYTHON.md)
+- [디자인과 로고 원본](docs/DESIGN.md)
 
 <details>
 <summary>기존 Python/Tkinter 버전 실행 및 빌드</summary>
 
-Python 3.10 이상과 Tkinter가 필요합니다. 해당 소스 폴더에서 실행합니다.
+Python 3.10 이상과 Tkinter가 필요합니다.
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -98,7 +117,7 @@ python gallery_app.py
 python scripts/build_exe.py
 ```
 
-기존 버전의 결과물은 `dist/GallerySlideshow.exe`이며, Flutter 단일 EXE인 `ExtendedGallery.exe`와 구분됩니다. 기존 버전에서는 상단 `Language` 메뉴로 언어를 바꿉니다.
+기존 버전의 결과물은 `dist/GallerySlideshow.exe`이며, Flutter 단일 EXE인 `ExtendedGallery.exe`와 구분됩니다.
 
 </details>
 
